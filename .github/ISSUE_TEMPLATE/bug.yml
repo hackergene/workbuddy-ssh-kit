@@ -1,0 +1,40 @@
+name: 缺陷报告 / Bug report
+description: Report a reproducible issue using a disposable workspace.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全问题请按 SECURITY.md 私下报告。请勿上传私钥、真实主机地址、面板链接或未经脱敏的日志。
+        Report security issues privately. Remove credentials, launch URLs, hostnames and project data.
+  - type: input
+    id: versions
+    attributes:
+      label: 版本与平台 / Versions and platforms
+      description: ssh-kit, WorkBuddy, local OS, OpenSSH, Node.js, remote OS and Python
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: 接入方式 / Installation
+      options:
+        - WorkBuddy plugin
+        - Custom MCP connector
+        - Standalone panel or CLI
+        - Marketplace connector
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现过程 / Reproduction
+      description: Include the workspace mode and minimal steps using a temporary project.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际结果 / Expected and actual results
+      description: Include a redacted error code if available.
+    validations:
+      required: true

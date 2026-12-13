@@ -1,0 +1,17 @@
+name: 功能建议 / Feature request
+description: Describe an SSH workspace workflow that would help you.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 使用场景 / Use case
+      description: What do you need to accomplish in WorkBuddy? Leave out private project and host details.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 预期体验 / Suggested behavior
+      description: Describe an example interaction, the access mode and the result you expect.
+    validations:
+      required: true

@@ -1,0 +1,50 @@
+{
+  "name": "workbuddy-ssh-kit",
+  "version": "1.0.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hackergene/workbuddy-ssh-kit.git"
+  },
+  "homepage": "https://github.com/hackergene/workbuddy-ssh-kit#readme",
+  "bugs": "https://github.com/hackergene/workbuddy-ssh-kit/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run build && node --import tsx --test test/*.test.ts",
+    "dev": "npm run build && node dist/cli.cjs ui",
+    "register": "npm run build && node scripts/register.mjs register",
+    "package": "npm run build && node scripts/package.mjs",
+    "format": "prettier --write .",
+    "lint": "prettier --check . && npm run check",
+    "test:ui": "npm run build && node --import tsx --test test/ui.e2e.ts",
+    "test:workbuddy": "npm run build && node scripts/check-workbuddy.mjs",
+    "verify:release": "npm run package && node scripts/verify-release.mjs",
+    "install:workbuddy": "npm run build && node scripts/register.mjs install",
+    "prepare:marketplace": "node scripts/prepare-marketplace.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "lucide-preact": "1.91.0",
+    "preact": "10.29.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/ssh2": "1.15.6",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.2",
+    "ssh2": "1.17.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "license": "MIT",
+  "description": "SSH remote workspaces for WorkBuddy AI"
+}

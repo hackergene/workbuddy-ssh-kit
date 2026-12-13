@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ssh-kit": {
+      "type": "stdio",
+      "command": "workbuddy-ssh-kit",
+      "args": ["serve"]
+    }
+  }
+}
