@@ -191,7 +191,18 @@ function Main() {
   }, []);
   function finish(saved?: Workspace) {
     configure(undefined);
-    setRows((old) => [...old.filter((w) => w.id !== config?.id), ...(saved ? [saved] : [])]);
+    if (config?.id) {
+      setRows((old) =>
+        saved ? old.map((w) => (w.id === config.id ? saved : w)) : old.filter((w) => w.id !== config.id),
+      );
+      setConnections((old) => {
+        const next = { ...old };
+        delete next[config.id];
+        return next;
+      });
+    } else if (saved) {
+      setRows((old) => [...old, saved]);
+    }
     setSelected(saved?.id ?? '');
     setError('');
     setFilter('');

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-test('local registration leaves other files intact and rolls back failed updates', (t) => {
+test('local installation preserves files, rolls back failed updates and detects stale marketplaces', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'ssh-kit-reg-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const scripts = join(home, 'plugins/cache/workbuddy-builtin/skill-plugin-creator/1.0.0/scripts');
@@ -39,6 +39,21 @@ test('local registration leaves other files intact and rolls back failed updates
   rmSync(join(target, 'linked'));
   assert.equal(run('--replace').status, 0);
   assert.equal(readFileSync(existing, 'utf8'), readFileSync('ssh-kit/README.md', 'utf8'));
+
+  const cli = join(home, 'cli.mjs');
+  writeFileSync(cli, 'throw new Error("Should not run the WorkBuddy CLI on conflict");');
+  writeFileSync(
+    join(home, 'plugins/known_marketplaces.json'),
+    JSON.stringify({ 'workbuddy-plugins-local': { installLocation: join(home, 'missing') } }),
+  );
+  const stale = spawnSync(process.execPath, [join(target, 'workbuddy.mjs'), 'install'], {
+    cwd: home,
+    env: { ...env, WORKBUDDY_CLI_PATH: cli },
+    encoding: 'utf8',
+  });
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Another local marketplace uses the same name/);
+  assert.doesNotMatch(stale.stderr, /ENOENT/);
 });
 
 test('failed local browser launch returns a diagnosis and exits without a lingering server', (t) => {

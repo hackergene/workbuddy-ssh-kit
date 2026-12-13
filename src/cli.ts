@@ -22,18 +22,38 @@ const usage = `workbuddy-ssh-kit ${VERSION}
   add NAME HOST ROOT [--mode read|edit|shell] [--user USER] [--port PORT] [--identity PATH]
   remove ID                        Forget a workspace, keeping remote files
   terminal ID                      Interactive SSH terminal in a shell workspace
-  --version                        Print the version
+  -h, --help                       Show this help
+  -v, -V, --version                Print the version
 
 Use a trusted SSH alias. For first-use fingerprint confirmation use the local panel.
 SSH_KIT_DATA_DIR overrides CODEBUDDY_PLUGIN_DATA, PLUGIN_DATA and ~/.config/workbuddy-ssh-kit.`;
 
+function parseAdd(args: string[]) {
+  try {
+    return parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        mode: { type: 'string' },
+        user: { type: 'string' },
+        port: { type: 'string' },
+        identity: { type: 'string' },
+      },
+    });
+  } catch {
+    throw new KitError('USAGE', usage);
+  }
+}
+
 async function main() {
   const [command = 'serve', ...args] = process.argv.slice(2);
-  if (command === '--version') {
+  if (!['add', 'remove', 'terminal', 'ui'].includes(command) && args.length)
+    throw new KitError('USAGE', usage);
+  if (['--version', '-v', '-V'].includes(command)) {
     console.log(VERSION);
     return;
   }
-  if (command === '--help' || command === 'help') {
+  if (['--help', '-h', 'help'].includes(command)) {
     console.log(usage);
     return;
   }
@@ -94,9 +114,11 @@ async function main() {
       return;
     }
     case 'ui': {
+      if (args.length > 1 || (args.length === 1 && args[0] !== '--no-open'))
+        throw new KitError('USAGE', usage);
       const local = await localPanel();
       local.server.once('close', close);
-      if (args.includes('--no-open')) console.log(local.url);
+      if (args[0] === '--no-open') console.log(local.url);
       else {
         try {
           await openBrowser(local.url);
@@ -132,16 +154,7 @@ async function main() {
       console.log(JSON.stringify(await service.execute('list_workspaces', {}), null, 2));
       return;
     case 'add': {
-      const { values, positionals } = parseArgs({
-        args,
-        allowPositionals: true,
-        options: {
-          mode: { type: 'string' },
-          user: { type: 'string' },
-          port: { type: 'string' },
-          identity: { type: 'string' },
-        },
-      });
+      const { values, positionals } = parseAdd(args);
       if (positionals.length !== 3) throw new KitError('USAGE', usage);
       const [name, host, root] = positionals;
       const workspace = await service.add({
@@ -166,7 +179,8 @@ async function main() {
       await service.admin('admin_remove', { workspace: args[0] });
       return;
     case 'terminal': {
-      const workspace = store.get(args[0] ?? '');
+      if (args.length !== 1 || !args[0] || args[0].startsWith('-')) throw new KitError('USAGE', usage);
+      const workspace = store.get(args[0]);
       requireMode(workspace, 'shell');
       process.exitCode = transport.terminal(workspace);
       return;

@@ -14,10 +14,10 @@
 
 ### 用完整插件包安装
 
-下载 [ssh-kit-1.0.0.zip](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.0/ssh-kit-1.0.0.zip)，对照 [SHA256SUMS](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.0/SHA256SUMS) 核对校验值。在下载目录执行以下命令，将技能和连接器一起安装到当前用户的 WorkBuddy 中。
+下载 [ssh-kit-1.0.1.zip](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.1/ssh-kit-1.0.1.zip)，对照 [SHA256SUMS](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.1/SHA256SUMS) 核对校验值。在下载目录执行以下命令，将技能和连接器一起安装到当前用户的 WorkBuddy 中。
 
 ```sh
-unzip ssh-kit-1.0.0.zip
+unzip ssh-kit-1.0.1.zip
 node ssh-kit/workbuddy.mjs install
 ```
 

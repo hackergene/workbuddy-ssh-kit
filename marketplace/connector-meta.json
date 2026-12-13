@@ -7,7 +7,7 @@
   "description_en": "Browse, edit and search remote workspaces and run commands over OpenSSH.",
   "source": "ssh-kit",
   "type": "mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minWorkbuddyVersion": "5.12.4",
   "examples_zh": [
     "打开 ssh-kit 管理面板，从 SSH 配置添加一个只读工作区。",

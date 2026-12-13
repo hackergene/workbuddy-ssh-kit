@@ -61,14 +61,17 @@ try {
   const src = join(home, project);
   for (const name of [
     'README.md',
+    'CODE_OF_CONDUCT.md',
     'src/remote.py',
     'scripts/build.mjs',
+    '.github/ISSUE_TEMPLATE/config.yml',
     '.github/workflows/ci.yml',
     'ssh-kit/.codebuddy-plugin/plugin.json',
     'test/fixture.ts',
   ])
     assert(readFileSync(join(src, name)).length > 0);
-  assert.equal(json(join(src, 'package.json')).name, project);
+  const pkg = json(join(src, 'package.json'));
+  assert.equal(pkg.name, project);
   assert.equal(json(join(src, 'package-lock.json')).version, version);
   unpack(files[0], home);
   const root = join(home, plugin);
@@ -76,6 +79,8 @@ try {
   assert.deepEqual(manifest, json(join(root, 'plugin.json')));
   assert.equal(manifest.name, plugin);
   assert.equal(manifest.version, version);
+  assert.equal(manifest.repository, 'https://github.com/hackergene/' + project);
+  assert.equal(manifest.homepage, manifest.repository + '#readme');
   assert.equal(manifest.extensions['ai.workbuddy'].display.displayName.zh, plugin);
   const entry = json(join(root, 'mcp.json')).mcpServers[plugin];
   assert.equal(entry.command, 'node');
@@ -115,6 +120,11 @@ try {
     ],
     { cwd: home, env, stdio: 'pipe' },
   );
+  const cli = json(join(prefix, 'lib/node_modules', project, 'package.json'));
+  for (const key of ['repository', 'homepage', 'bugs']) {
+    assert(pkg[key], 'Missing package metadata: ' + key);
+    assert.deepEqual(cli[key], pkg[key]);
+  }
   const executable = join(prefix, 'bin', project);
   const runtime = JSON.parse(execFileSync(executable, ['doctor'], { cwd: home, env, encoding: 'utf8' }));
   assert.equal(runtime.version, version);

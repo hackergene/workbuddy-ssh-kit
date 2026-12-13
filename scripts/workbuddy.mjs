@@ -147,7 +147,9 @@ function install({ home, marketplace, cli }) {
   const previous = existsSync(known) ? json(known)[marketplaceName] : undefined;
   if (
     previous &&
-    (!previous.installLocation || realpathSync(previous.installLocation) !== realpathSync(marketplace))
+    (!previous.installLocation ||
+      !existsSync(previous.installLocation) ||
+      realpathSync(previous.installLocation) !== realpathSync(marketplace))
   ) {
     throw new Error('Another local marketplace uses the same name. No installation attempted.');
   }

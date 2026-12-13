@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { fixture } from './fixture.js';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { SshTransport } from '../src/ssh.js';
+import { fixture, helper } from './fixture.js';
 
 test('OpenSSH connects using a configured alias and canonicalizes paths', async (t) => {
   const f = await fixture();
@@ -11,9 +12,33 @@ test('OpenSSH connects using a configured alias and canonicalizes paths', async 
   assert.deepEqual(result.directories, ['.ssh', "project's 工作区"]);
 });
 
+test('probe tolerates unterminated shell output and a disappearing directory entry', async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const startup = `
+import contextlib
+import os
+from unittest.mock import Mock
+
+print("Welcome", end="")
+missing = Mock()
+missing.name = "missing"
+missing.is_dir.side_effect = FileNotFoundError()
+folder = Mock()
+folder.name = "present"
+folder.is_dir.return_value = True
+os.scandir = lambda path: contextlib.nullcontext([missing, folder])
+`;
+  const transport = new SshTransport(startup + helper, { config: f.config, multiplex: false });
+  t.after(() => transport.close());
+  const probe = await transport.call(f.target, { op: 'probe', root: f.root });
+  assert.deepEqual(probe.directories, ['present']);
+});
+
 test('host verification is strict even when the SSH config is permissive', async (t) => {
   const f = await fixture({ known: false });
   t.after(() => f.close());
+  appendFileSync(f.config, '  VisualHostKey yes\n');
   const probe = { op: 'probe', root: f.root };
   await assert.rejects(f.transport.call(f.target, probe), { code: 'HOST_KEY' });
   assert(!existsSync(f.knownFile));

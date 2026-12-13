@@ -1,7 +1,7 @@
 ---
 name: ssh-kit
 description: 当用户请求“打开 SSH 远程工作区”“在服务器项目里找代码”“远程执行命令”“用 ssh-kit 编辑文件”，或继续当前对话已选的 SSH 工作区任务时使用。Use for user-selected SSH remote workspaces in WorkBuddy.
-version: 1.0.0
+version: 1.0.1
 ---
 
 # ssh-kit

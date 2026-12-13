@@ -12,10 +12,10 @@ Weather API is an example workspace. The panel starts empty until you add a host
 
 Use macOS or Linux with Node.js 22.14+ and OpenSSH. The full plugin installer also needs local Python 3 and WorkBuddy's bundled plugin creator. The remote host must be a Linux or macOS system with Python 3.8+ on its non-interactive SSH PATH. Use an SSH key or agent.
 
-Download [ssh-kit-1.0.0.zip](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.0/ssh-kit-1.0.0.zip), verify it against [SHA256SUMS](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.0/SHA256SUMS) and run these commands from your download directory.
+Download [ssh-kit-1.0.1.zip](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.1/ssh-kit-1.0.1.zip), verify it against [SHA256SUMS](https://github.com/hackergene/workbuddy-ssh-kit/releases/download/v1.0.1/SHA256SUMS) and run these commands from your download directory.
 
 ```sh
-unzip ssh-kit-1.0.0.zip
+unzip ssh-kit-1.0.1.zip
 node ssh-kit/dist/cli.cjs doctor
 node ssh-kit/workbuddy.mjs install
 ```
@@ -49,7 +49,7 @@ File operations use relative paths and reject symlink traversal. Editing checks 
 
 ## CLI and data
 
-The unpacked `dist/cli.cjs` supports `ui`, `doctor`, `mcp-config`, `add`, `list`, `remove`, `terminal` and `serve`. Run it with `--help` for arguments. The separate `workbuddy-ssh-kit-1.0.0.tgz` is a bundled CLI with no npm runtime dependencies or installation scripts.
+The unpacked `dist/cli.cjs` supports `ui`, `doctor`, `mcp-config`, `add`, `list`, `remove`, `terminal` and `serve`. Run it with `--help` for arguments. The separate `workbuddy-ssh-kit-1.0.1.tgz` is a bundled CLI with no npm runtime dependencies or installation scripts.
 
 The configuration directory is selected in order from `SSH_KIT_DATA_DIR`, `CODEBUDDY_PLUGIN_DATA`, `PLUGIN_DATA` and `~/.config/workbuddy-ssh-kit`. Use the panel opened by WorkBuddy for the correct plugin profile. A standalone CLI may use a different configuration. Removing a workspace forgets the local mapping and leaves remote files intact.
 

@@ -12,10 +12,10 @@
 
 ## 完整插件
 
-在可信来源拿到 `ssh-kit-1.0.0.zip` 和校验值，先核对所需文件，再解压。可在 macOS 下用 `shasum -a 256 ssh-kit-1.0.0.zip` 或在 Linux 下用 `sha256sum ssh-kit-1.0.0.zip`。
+在可信来源拿到 `ssh-kit-1.0.1.zip` 和校验值，先核对所需文件，再解压。可在 macOS 下用 `shasum -a 256 ssh-kit-1.0.1.zip` 或在 Linux 下用 `sha256sum ssh-kit-1.0.1.zip`。
 
 ```sh
-unzip ssh-kit-1.0.0.zip
+unzip ssh-kit-1.0.1.zip
 node ssh-kit/dist/cli.cjs doctor
 node ssh-kit/workbuddy.mjs install
 ```
@@ -43,7 +43,7 @@ node ssh-kit/dist/cli.cjs mcp-config
 解压后用 `node ssh-kit/dist/cli.cjs ui`，或在源码根目录用 `npm run dev`。另可把已经校验的 CLI 压缩包安装到个人目录。
 
 ```sh
-npm install --offline --ignore-scripts --global --prefix "$HOME/.local" ./workbuddy-ssh-kit-1.0.0.tgz
+npm install --offline --ignore-scripts --global --prefix "$HOME/.local" ./workbuddy-ssh-kit-1.0.1.tgz
 export PATH="$HOME/.local/bin:$PATH"
 workbuddy-ssh-kit doctor
 workbuddy-ssh-kit ui

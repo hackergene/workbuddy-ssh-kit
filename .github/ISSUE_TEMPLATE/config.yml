@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告安全漏洞 / Report a security vulnerability
+    url: https://github.com/hackergene/workbuddy-ssh-kit/security/advisories/new
+    about: 请勿公开漏洞细节。 / Share vulnerability details privately with the maintainer.

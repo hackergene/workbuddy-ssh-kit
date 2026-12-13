@@ -32,14 +32,14 @@ npm audit --audit-level=high
 
 ## 制品
 
-以版本 1.0.0 为例，`npm run verify:release` 将以下文件写入 `release/`。不要打包整个开发目录。
+以版本 1.0.1 为例，`npm run verify:release` 将以下文件写入 `release/`。不要打包整个开发目录。
 
 | 文件                                 | 供谁使用               | 内容                                                                             |
 | ------------------------------------ | ---------------------- | -------------------------------------------------------------------------------- |
-| `ssh-kit-1.0.0.zip`                  | WorkBuddy 本地用户     | 解压得到 `ssh-kit/`，含插件清单、技能、连接器、完整运行代码、图标和安装器        |
-| `workbuddy-ssh-kit-1.0.0.tgz`        | 独立使用者、市场启动器 | 无 npm 运行时依赖或安装脚本的 CLI。入口是 `workbuddy-ssh-kit serve`              |
-| `workbuddy-ssh-kit-1.0.0-source.zip` | 开源使用者             | 由白名单收集的源码、锁文件、文档、截图、测试与 CI 配置                           |
-| `ssh-kit-connector-1.0.0.zip`        | 本地联调、离线评审     | 标准连接器结构，需要已安装的 `workbuddy-ssh-kit` 命令出现在 WorkBuddy 的 PATH 中 |
+| `ssh-kit-1.0.1.zip`                  | WorkBuddy 本地用户     | 解压得到 `ssh-kit/`，含插件清单、技能、连接器、完整运行代码、图标和安装器        |
+| `workbuddy-ssh-kit-1.0.1.tgz`        | 独立使用者、市场启动器 | 无 npm 运行时依赖或安装脚本的 CLI。入口是 `workbuddy-ssh-kit serve`              |
+| `workbuddy-ssh-kit-1.0.1-source.zip` | 开源使用者             | 由白名单收集的源码、锁文件、文档、截图、测试与 CI 配置                           |
+| `ssh-kit-connector-1.0.1.zip`        | 本地联调、离线评审     | 标准连接器结构，需要已安装的 `workbuddy-ssh-kit` 命令出现在 WorkBuddy 的 PATH 中 |
 | `SHA256SUMS`                         | 所有使用者             | 上述四份制品的 SHA-256 校验值。通过可信渠道提供，条件允许时加签                  |
 
 公开连接器 ZIP 根目录包含 `connector-meta.json`、`mcp.json`、`icon.svg` 和 `skills/ssh-kit/SKILL.md`。完整插件中的 `${CODEBUDDY_PLUGIN_ROOT}` 是本地插件运行时变量，已用 WorkBuddy AI 5.12.4 随附的 CLI 验证。手动添加 MCP Server 时用 `mcp-config` 的绝对路径。
@@ -47,7 +47,7 @@ npm audit --audit-level=high
 ## GitHub Release
 
 1. 确认没有私钥、主机配置、面板链接、真实工作区数据和本地日志。审查归档中的第三方许可证清单、源码与测试。根包设有 `private: true`，避免意外发布开发工程到 npm。
-2. 核对目标仓库为 [hackergene/workbuddy-ssh-kit](https://github.com/hackergene/workbuddy-ssh-kit)。维护者确认发布后，从通过检查的提交创建 `v1.0.0` 标签及 Release。上传表中的制品和校验文件，填写支持环境、安装方法、已知限制和更新说明。
+2. 核对目标仓库为 [hackergene/workbuddy-ssh-kit](https://github.com/hackergene/workbuddy-ssh-kit)。维护者确认发布后，从通过检查的提交创建 `v1.0.1` 标签及 Release。上传表中的制品和校验文件，填写支持环境、安装方法、已知限制和更新说明。
 3. 保留同一版本的原始字节，不替换已发布的标签或文件。若发现问题，递增版本后重新发布。市场下载链接依赖公开可访问的版本化 GitHub Release。建议开启不可变发布。
 
 ## 生成公开市场包
@@ -58,7 +58,7 @@ npm audit --audit-level=high
 npm run prepare:marketplace -- hackergene
 ```
 
-脚本只读取指定仓库的版本化 GitHub Release，逐字节比对已发布的 CLI 与本地已校验制品。成功后另存 `release/ssh-kit-marketplace-1.0.0.zip` 和独立的 `.sha256`。它不创建仓库、不上传文件、不调用提审接口。
+脚本只读取指定仓库的版本化 GitHub Release，逐字节比对已发布的 CLI 与本地已校验制品。成功后另存 `release/ssh-kit-marketplace-1.0.1.zip` 和独立的 `.sha256`。它不创建仓库、不上传文件、不调用提审接口。
 
 公开包声明 WorkBuddy 托管的 Node.js 运行环境。`npx` 从指定 GitHub Release 下载版本固定的压缩包，禁用安装脚本并启动本地 stdio 服务。此模式需要用户网络可访问 GitHub。构建时的校验不能替代用户安装时对发布者和托管渠道的信任。暂时无法使用 GitHub 的用户可选择完整离线插件。
 

@@ -17,6 +17,11 @@ if (
   )
 )
   throw new Error('Release versions must match');
+if (
+  !connector.minWorkbuddyVersion ||
+  manifest.extensions?.['ai.workbuddy']?.policy?.minWorkbuddyVersion !== connector.minWorkbuddyVersion
+)
+  throw new Error('Plugin and connector minimum WorkBuddy versions must match');
 const common = {
   bundle: true,
   minify: true,

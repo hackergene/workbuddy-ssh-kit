@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   ArrowUp,
   Braces,
@@ -77,6 +77,12 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);
   const editing = edit !== undefined;
+  const original = page?.content ?? '';
+  const { crlf, baseline } = useMemo(() => {
+    const crlf = original.includes('\r\n') && !/(^|[^\r])\n/.test(original);
+    return { crlf, baseline: crlf ? original.replaceAll('\r\n', '\n') : original };
+  }, [original]);
+  const dirty = editing && edit !== baseline;
   const [discard, setDiscard] = useState(false);
   useEffect(() => {
     let active = true;
@@ -102,7 +108,6 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
     setBusy(true);
     setError('');
     try {
-      const crlf = page.content.includes('\r\n') && !/(^|[^\r])\n/.test(page.content);
       const content = crlf ? edit.replace(/\r?\n/g, '\r\n') : edit;
       await call('write_file', { workspace: w.id, path, content, expected: page.sha256 });
       setEdit(undefined);
@@ -117,7 +122,7 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
   }
   function leave() {
     if (busy && editing) return;
-    if (editing && edit !== page?.content) setDiscard(true);
+    if (dirty) setDiscard(true);
     else close();
   }
   const partial = !!page && (start > 1 || page.next !== null);
@@ -143,7 +148,7 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
               </button>
             )}
             {page && w.mode !== 'read' && !partial && !editing && (
-              <button disabled={busy} class="primary" onClick={() => setEdit(page.content)}>
+              <button disabled={busy} class="primary" onClick={() => setEdit(baseline)}>
                 {t('edit')}
               </button>
             )}
@@ -152,13 +157,13 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
                 <button
                   disabled={busy}
                   onClick={() => {
-                    if (edit !== page?.content) setDiscard(true);
+                    if (dirty) setDiscard(true);
                     else setEdit(undefined);
                   }}
                 >
                   {t('cancel')}
                 </button>
-                <button class="primary" onClick={save} disabled={busy || edit === page?.content}>
+                <button class="primary" onClick={save} disabled={busy || !dirty}>
                   <Save size={15} />
                   {t('save')}
                 </button>
@@ -191,12 +196,15 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
           />
         ) : page ? (
           <pre class="code">
-            {page.content.split('\n').map((s, i) => (
-              <div key={i} class={line === start + i ? 'mark' : ''}>
-                <span>{start + i}</span>
-                {s}
-              </div>
-            ))}
+            {original
+              .replace(/\n$/, '')
+              .split('\n')
+              .map((s, i) => (
+                <div key={i} class={line === start + i ? 'mark' : ''}>
+                  <span>{start + i}</span>
+                  {s.replace(/\r$/, '')}
+                </div>
+              ))}
           </pre>
         ) : null}
         {partial && (

@@ -266,6 +266,9 @@ def replace_file(parent, name, req):
 
 
 def matches_glob(path, chunks):
+    if len(chunks) == 1:
+        return fnmatch.fnmatchcase(path, chunks[0])
+
     # Between chunks, **/ accepts zero or more directories. Take the earliest
     # matching prefix since the next **/ can absorb any remaining directories.
     def matches(value, index):
@@ -277,12 +280,12 @@ def matches_glob(path, chunks):
     for index in range(len(chunks) - 1):
         if not chunks[index]:
             continue
-        for end, char in enumerate(path, 1):
-            if char == "/" and matches(path[:end], index):
-                path = path[end:]
-                break
-        else:
+        end = path.find("/")
+        while end != -1 and not matches(path[: end + 1], index):
+            end = path.find("/", end + 1)
+        if end == -1:
             return False
+        path = path[end + 1 :]
     return matches(path, len(chunks) - 1)
 
 

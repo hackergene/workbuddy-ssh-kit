@@ -71,6 +71,7 @@ function baseArgs(options: SshOptions) {
     '-oServerAliveCountMax=2',
     '-oEscapeChar=none',
     '-oFingerprintHash=sha256',
+    '-oVisualHostKey=no',
     '-oLogLevel=ERROR',
   ];
 }
@@ -83,12 +84,13 @@ function onlyTarget({ host, port, user, identity }: Target) {
 // Only answer its first-use question if a human already verified that exact
 // fingerprint. Reject passphrases, password requests and every other prompt.
 const askpass = `#!/bin/sh
+PATH=/usr/bin:/bin
 case "$SSH_ASKPASS_PROMPT" in ""|confirm) ;; *) exit 1 ;; esac
 case "$1" in
   "The authenticity of host "*"key fingerprint is"*"SHA256:"*"continue connecting"*) ;;
   *) exit 1 ;;
 esac
-pin=$(printf '%s\\n' "$1" | /usr/bin/grep -Eo 'SHA256:[a-zA-Z0-9+/]{43}' | /usr/bin/head -n 1)
+pin=$(printf '%s\\n' "$1" | grep -Eo 'SHA256:[a-zA-Z0-9+/]{43}' | head -n 1)
 [ -n "$pin" ] || exit 1
 printf '%s' "$pin" > "$SSH_KIT_CHALLENGE"
 if [ "$pin" = "$SSH_KIT_TRUST" ]; then

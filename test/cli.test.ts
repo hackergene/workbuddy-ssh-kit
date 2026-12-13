@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { join, resolve } from 'node:path';
 import { fixture } from './fixture.js';
+
+test('CLI supports short flags and reports invalid arguments as usage errors', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ssh-kit-cli-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [resolve('dist/cli.cjs'), ...args], {
+      cwd: home,
+      env: { HOME: home, PATH: home },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+  const help = run('-h');
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /^workbuddy-ssh-kit .*--no-open/s);
+  for (const flag of ['-v', '-V']) {
+    const version = run(flag);
+    assert.equal(version.status, 0);
+    assert.match(version.stdout, /^\d+\.\d+\.\d+/);
+    assert(help.stdout.startsWith('workbuddy-ssh-kit ' + version.stdout));
+  }
+  for (const args of [
+    ['add', '--unknown-flag', 'a', 'b', '/tmp'],
+    ['add', 'a', 'b', '/tmp', '--port'],
+    ['serve', '--extra'],
+    ['mcp-config', 'extra'],
+    ['doctor', 'extra'],
+    ['list', '--extra'],
+    ['terminal'],
+    ['terminal', '--extra'],
+    ['terminal', 'id', 'extra'],
+    ['ui', 'extra'],
+    ['ui', '--no-open', '--no-open'],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.equal(result.stderr, 'USAGE — ' + help.stdout, args.join(' '));
+  }
+});
 
 test(
   'CLI checks the host, adds a workspace and opens a PTY in the canonical folder',

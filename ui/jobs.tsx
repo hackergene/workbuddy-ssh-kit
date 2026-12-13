@@ -11,6 +11,10 @@ function active(job: JobInfo) {
   return job.state === 'running' || job.state === 'stopping';
 }
 
+function separator(previous: string) {
+  return previous && !previous.endsWith('\n') ? '\n' : '';
+}
+
 export function Commands({ w, folder }: { w: Summary; folder: string }) {
   const labels: Record<Job['state'], string> = {
     running: t('running'),
@@ -29,7 +33,7 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
   const [error, setError] = useState('');
   const [tick, refresh] = useState(0);
   const [terminal, setTerminal] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const scope = { workspace: w.id };
   useEffect(() => {
     let valid = true;
@@ -39,12 +43,16 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
         const list = await call<{ jobs: JobInfo[] }>('list_jobs', scope);
         if (!valid) return;
         setJobs(list.jobs);
-        const id = current || list.jobs[0]?.id;
-        if (id) {
-          const info = await call<Job>('job_status', { ...scope, job: id });
-          if (!valid) return;
-          setJob(info);
+        const id = list.jobs.some((j) => j.id === current) ? current : list.jobs[0]?.id;
+        if (current && id !== current) {
+          select(id ?? '');
+          setJob(undefined);
+          return;
         }
+        if (!id) return setJob(undefined);
+        const info = await call<Job>('job_status', { ...scope, job: id });
+        if (!valid) return;
+        setJob(info);
         if (list.jobs.some(active)) timer = setTimeout(poll, 1500);
       } catch (e) {
         if (valid) setError(explain(e));
@@ -86,7 +94,7 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
   }
   async function showTerminal() {
     setError('');
-    setCopied(false);
+    setCopyState('idle');
     try {
       setTerminal((await call<{ command: string }>('admin_terminal', scope)).command);
     } catch (e) {
@@ -150,6 +158,7 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
               key={item.id}
               class={job?.id === item.id ? 'selected' : ''}
               onClick={() => {
+                if (item.id === current) return;
                 select(item.id);
                 setJob(undefined);
               }}
@@ -179,8 +188,8 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
             <pre>
               {job.truncated && t('truncated')}
               {job.stdout}
-              {job.stderr && <span>{(job.stdout ? '\n' : '') + job.stderr}</span>}
-              {job.error && <span>{job.error.message}</span>}
+              {job.stderr && <span>{separator(job.stdout) + job.stderr}</span>}
+              {job.error && <span>{separator(job.stderr || job.stdout) + job.error.message}</span>}
             </pre>
           ) : (
             <pre class="empty-console">{t('outputHint')}</pre>
@@ -193,19 +202,20 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
           <div class="form">
             <p>{t('terminalHint')}</p>
             <code class="terminal-command">{terminal}</code>
+            {copyState === 'failed' && <ErrorLine message={t('copyFailed')} />}
             <div class="actions">
               <button
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(terminal);
-                    setCopied(true);
+                    setCopyState('copied');
                   } catch {
-                    setError(t('copyFailed'));
+                    setCopyState('failed');
                   }
                 }}
               >
-                {copied ? <Check size={15} /> : <Copy size={15} />}
-                {copied ? t('copied') : t('copy')}
+                {copyState === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+                {copyState === 'copied' ? t('copied') : t('copy')}
               </button>
             </div>
           </div>

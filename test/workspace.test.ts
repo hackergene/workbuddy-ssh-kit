@@ -101,6 +101,16 @@ test('paginated listings and exact editing preserve UTF-8, CRLF and permissions'
   });
 });
 
+test('read_file allows an empty first page but rejects the line after EOF', async (t) => {
+  const { path, call } = await ready(t, 'read');
+  writeFileSync(path('empty'), '');
+  const empty = await call('read_file', { path: 'empty', start: 1 });
+  assert.equal(empty.content, '');
+  assert.equal(empty.next, null);
+  writeFileSync(path('two'), 'one\ntwo\n');
+  await assert.rejects(call('read_file', { path: 'two', start: 3 }), { code: 'RANGE' });
+});
+
 test('optimistic concurrency allows just one of two conflicting writes', async (t) => {
   const { path, call } = await ready(t);
   const original = await call('write_file', { path: 'file', content: 'start', expected: 'new' });
@@ -164,6 +174,11 @@ test('literal search, file globs, scope and result bounds work together', async 
   writeFileSync(path('src/binary'), Buffer.from([0, 255]));
   const files = await call('find_files', { path: 'src', glob: '**/*.ts' });
   assert.deepEqual(files.matches, [{ path: 'src/app.ts' }, { path: 'src/nested/other.ts' }]);
+  const recursive = await call('find_files', { glob: 'src/**/*.ts', limit: 2 });
+  assert.deepEqual(recursive.matches, files.matches);
+  assert.equal(recursive.truncated, false);
+  const mixed = await call('find_files', { glob: '**/src/**/nested/**/other.[tj]s' });
+  assert.deepEqual(mixed.matches, [{ path: 'src/nested/other.ts' }]);
   const hits = await call('search_files', { query: 'A.B', caseSensitive: true, path: 'src' });
   assert.deepEqual(hits.matches, [
     { path: 'src/app.ts', line: 2, text: 'A.B' },
@@ -173,6 +188,25 @@ test('literal search, file globs, scope and result bounds work together', async 
   const limited = await call('search_files', { query: 'a.b', path: 'src', limit: 1 });
   assert.equal(limited.truncated, true);
   assert.equal((limited.matches as unknown[]).length, 1);
+});
+
+test('file and content searches only truncate when another match exists', async (t) => {
+  const { path, call } = await ready(t, 'read');
+  writeFileSync(path('a.ts'), 'hit\nmiss\n');
+  writeFileSync(path('b.txt'), 'miss\n');
+  const find = () => call('find_files', { glob: '*.ts', limit: 1 });
+  const search = () => call('search_files', { query: 'hit', limit: 1 });
+  const file = await find();
+  const line = await search();
+  assert.deepEqual(file.matches, [{ path: 'a.ts' }]);
+  assert.deepEqual(line.matches, [{ path: 'a.ts', line: 1, text: 'hit' }]);
+  assert.equal(file.truncated, false);
+  assert.equal(line.truncated, false);
+  writeFileSync(path('c.ts'), 'hit\n');
+  assert.deepEqual(await find(), { ...file, truncated: true });
+  assert.deepEqual(await search(), { ...line, truncated: true });
+  writeFileSync(path('a.ts'), 'hit\nhit\n');
+  assert.deepEqual(await search(), { ...line, truncated: true });
 });
 
 test('shell output is bounded, directory-scoped, and timeout remains distinguishable from a command failure', async (t) => {

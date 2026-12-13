@@ -7,7 +7,8 @@ import { zipSync } from 'fflate';
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const plugin = 'ssh-kit';
 export const project = 'workbuddy-ssh-kit';
-export const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+export const { version } = pkg;
 export const release = join(root, 'release');
 export const releases = [
   `${plugin}-${version}.zip`,
@@ -43,6 +44,7 @@ export function sourceFiles() {
     'README.md',
     'README.en.md',
     'CHANGELOG.md',
+    'CODE_OF_CONDUCT.md',
     'CONTRIBUTING.md',
     'package.json',
     'package-lock.json',
@@ -106,6 +108,9 @@ export function stageCli(destination) {
       {
         name: project,
         version,
+        repository: pkg.repository,
+        homepage: pkg.homepage,
+        bugs: pkg.bugs,
         description: 'SSH remote workspaces for WorkBuddy AI',
         license: 'MIT',
         bin: { [project]: 'dist/cli.cjs' },
