@@ -2,20 +2,26 @@
 
 [首页](../README.md) · [安全说明](../SECURITY.md) · [发布包区别](RELEASE.md)
 
+## 使用 2.0 候选版
+
+本页以 `2.0.0-rc.2` 为例。历史发布包 `1.0.1` 没有项目同步和分组绑定功能。安装新版本前请备份旧插件内自行改动的文件。升级命令为 `node ssh-kit/workbuddy.mjs install --replace` 或源码根目录下的 `npm run install:workbuddy -- --replace`。
+
+如果连接器卡片显示 **Unbind**，直接关闭即可。在已有任务中说「打开 ssh-kit 本机管理面板」可以请求在系统默认浏览器打开。要在 WorkBuddy 内打开，可在本机终端进入解压位置执行 `node ssh-kit/workbuddy.mjs panel`，或在源码根目录执行 `npm run panel:workbuddy`。在 WorkBuddy 右侧新建标签，选择 **Open browser**，在地址栏粘贴完整的临时地址。请勿把地址发给模型。分组绑定、原生编辑、会话验证和终端设置见[WorkBuddy 远程项目指南](WORKING-COPY.md)。
+
 ## 选一条安装路径
 
 - **完整插件**包含 WorkBuddy 技能、连接器、面板和运行代码，适合日常使用。内置插件工具负责写入客户端配置。
 - **自定义 MCP 连接器**适合没有本地市场入口的客户端，只连接 MCP 服务。需要在聊天中明确使用 `ssh-kit`。
 - **独立面板**适合先检查 SSH 配置。它不会为 WorkBuddy 自动注册连接器。
 
-同一份 WorkBuddy 配置中只需启用一种接入方式。若并存，可能出现重名工具和各自独立的任务列表。
+避免重复添加同名的通用连接器。可按需额外添加仅在项目目录可用的 `ssh-kit-project`。每个连接器进程有独立的后台任务列表。
 
 ## 完整插件
 
-在可信来源拿到 `ssh-kit-1.0.1.zip` 和校验值，先核对所需文件，再解压。可在 macOS 下用 `shasum -a 256 ssh-kit-1.0.1.zip` 或在 Linux 下用 `sha256sum ssh-kit-1.0.1.zip`。
+在可信来源拿到 `ssh-kit-2.0.0-rc.2.zip` 和校验值，先核对所需文件，再解压。可在 macOS 下用 `shasum -a 256 ssh-kit-2.0.0-rc.2.zip` 或在 Linux 下用 `sha256sum ssh-kit-2.0.0-rc.2.zip`。
 
 ```sh
-unzip ssh-kit-1.0.1.zip
+unzip ssh-kit-2.0.0-rc.2.zip
 node ssh-kit/dist/cli.cjs doctor
 node ssh-kit/workbuddy.mjs install
 ```
@@ -24,7 +30,15 @@ node ssh-kit/workbuddy.mjs install
 
 安装器优先使用 `WORKBUDDY_CONFIG_DIR`，缺省依次查找含内置创建工具的 `~/.workbuddy-ai`、`~/.workbuddy`。默认 CLI 路径是 `/Applications/WorkBuddy AI.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs`。若客户端装在其他目录，设置 `WORKBUDDY_CLI_PATH` 为实际的绝对路径。内置 CLI 的位置与行为可能随版本改变。没有这套工具时用下方自定义方式。
 
-完全退出并重新打开 WorkBuddy。在连接器列表中确认来自插件的 `ssh-kit` 已启用。首次启动若出现本地进程授权，核对入口是安装目录下的 `dist/cli.cjs serve`。插件不要求填 WorkBuddy API 密钥或向远端上传私钥。
+完全退出并重新打开 WorkBuddy。进入「专家 · 技能 · 连接器 → 连接器」（Experts · Skills · Connectors → Connectors），搜索 `ssh-kit`。点卡片上的「连接」（Connect），看到绿点或 Connected 表示本机 MCP 连接成功。安装器启用插件和桌面端首次连接是两个步骤。此时还没有登录远程服务器。
+
+首次启动若出现本地进程授权，核对入口是安装目录下的 `dist/cli.cjs serve`。插件不要求填 WorkBuddy API 密钥或向远端上传私钥。需要内嵌视图时，在已有会话中输入「调用 ssh-kit 的 ssh_panel，open_browser 设为 false」。首次添加主机、更改权限和核对指纹请通过本机管理面板完成。
+
+### 点击连接后立即出现 `MCP error -32000: Connection closed`
+
+这表示本地 MCP 进程提前退出。先检查连接器启动日志，暂时不需要调整远端 SSH 配置。WorkBuddy AI 5.12.4 的桌面连接器不会展开 1.0.1 完整插件使用的 `${CODEBUDDY_PLUGIN_ROOT}`。如果日志中出现 `Cannot find module` 且文件名中原样包含这个变量，请用包含修复的新版完整插件执行 `node ssh-kit/workbuddy.mjs install --replace`，完全重启 WorkBuddy 后在卡片重试。保留旧插件目录内自行修改的文件备份。
+
+新版安装器只为本机的插件副本写入当前版本的绝对入口。迁移用户目录或切换 WorkBuddy 配置后要重新安装。请勿把本机的缓存目录直接压缩分发。公开连接器用 `npx` 下载固定版本，若其启动失败，另行检查 Node.js、网络与下载地址。
 
 ## 自定义 MCP 连接器
 
@@ -38,12 +52,18 @@ node ssh-kit/dist/cli.cjs mcp-config
 
 已构建源码可用 `node dist/cli.cjs mcp-config`。已安装独立 CLI 可用 `workbuddy-ssh-kit mcp-config`。上述配置直接启动程序，不依赖插件专用的根目录变量。
 
+### 项目专用连接器
+
+已安装完整插件时，在解压目录执行 `node ssh-kit/workbuddy.mjs project-connector`，或在源码根目录执行 `node scripts/workbuddy.mjs project-connector`。优先用项目设置页的「复制连接器配置」，该输出使用当前面板的数据目录和 SSH 配置。
+
+在自定义连接器中添加输出的 `ssh-kit-project`。配置不含特定主机，可在不同分组复用。在项目外调用会得到 `UNBOUND`。迁移目录或升级版本后请用最新配置替换这个条目，保留其他条目。独立 CLI 可用 `mcp-config --project-only`。手动传入 `--workspace ID` 仅限固定一个目标，不能按分组变更目标。
+
 ## 独立面板与命令行
 
 解压后用 `node ssh-kit/dist/cli.cjs ui`，或在源码根目录用 `npm run dev`。另可把已经校验的 CLI 压缩包安装到个人目录。
 
 ```sh
-npm install --offline --ignore-scripts --global --prefix "$HOME/.local" ./workbuddy-ssh-kit-1.0.1.tgz
+npm install --offline --ignore-scripts --global --prefix "$HOME/.local" ./workbuddy-ssh-kit-2.0.0-rc.2.tgz
 export PATH="$HOME/.local/bin:$PATH"
 workbuddy-ssh-kit doctor
 workbuddy-ssh-kit ui
@@ -70,6 +90,8 @@ workbuddy-ssh-kit --help
 3. 兼容宿主的 `PLUGIN_DATA`。
 4. 独立运行默认使用 `~/.config/workbuddy-ssh-kit`。
 
+本地市场安装器为本机注册副本设置 `CODEBUDDY_PLUGIN_DATA`，值为 WorkBuddy 配置目录下的 `plugins/data/ssh-kit-workbuddy-plugins-local`。安装后的 `panel` 命令使用相同目录。若自行设置了 `SSH_KIT_DATA_DIR`，请让两个进程保持一致。
+
 安装插件后，优先在 WorkBuddy 请求「打开 ssh-kit 本机管理面板」，这样保存的工作区与当前连接器一致。`doctor` 只显示当前进程解析到的配置文件路径、工作区数量和本机环境。需要共享配置时，将独立进程的 `SSH_KIT_DATA_DIR` 指向插件实际使用的数据目录。请放在自己可控的私有目录中，避开会随项目提交的路径。
 
 ## 连接、选目录和传文件
@@ -77,7 +99,7 @@ workbuddy-ssh-kit --help
 1. 在本机面板导入明确的 SSH 别名，或填写地址和可选账号。地址栏只填主机，不填 `user@host:port`。导入器只枚举 `~/.ssh` 内可识别的 `Host` 和 `Include`，不会执行 `Match exec`。连接时由 OpenSSH 处理真实配置，包括跳板机和代理。
 2. 建议先在可信终端中完成跳板机认证、指纹核验和加密密钥解锁。首连面板显示的 SHA-256 指纹须与运维方独立提供的指纹相符。确认后由 OpenSSH 根据本机策略记录主机密钥。
 3. 从 `~` 开始浏览，或直接输入绝对路径。检查最终解析出的真实路径，选择工作区权限并保存。编辑主机、目录或权限会更换 ID。此后在对话中重新选择目标。
-4. 点击目录进入，使用顶部面包屑返回。搜索和命令使用当前目录。上传文件时在系统选择器中选择本地文件，单次最多 8 MiB。嵌入式客户端可能限制文件选择与下载，请优先使用本机面板操作。
+4. 点击目录进入，使用顶部面包屑返回。搜索和命令使用当前目录。从系统选择器或拖放上传普通文件，每批最多 20 个、64 MiB，每个最多 8 MiB。同名文件会停止后续上传。嵌入式客户端可能限制文件选择与下载，请优先使用本机面板操作。
 
 ## 常见问题
 
@@ -97,4 +119,4 @@ workbuddy-ssh-kit --help
 
 升级前先备份自行修改过的插件目录。校验新版后用新版 `node ssh-kit/workbuddy.mjs install --replace`，或源码命令 `npm run install:workbuddy -- --replace`。发行版本号必须递增，以免客户端继续使用旧缓存。
 
-移除时先停止仍在运行的任务，再在 WorkBuddy 内停用或卸载插件。自定义连接器只需移除自己添加的条目。若装过上述独立 CLI，可用 `npm uninstall --global --prefix "$HOME/.local" workbuddy-ssh-kit`。本地工作区配置和 OpenSSH 的 known_hosts 独立存放，按需保留。远端项目文件不会因卸载而删除。
+移除时先检查草稿和冲突，关闭项目同步、自动回写及可选终端开关，停止仍在运行的任务，再在 WorkBuddy 内停用或卸载插件。自行加载过 zsh 片段时一并移除。工作副本和备份会保留在数据目录中。自定义连接器只需移除自己添加的条目。若装过上述独立 CLI，可用 `npm uninstall --global --prefix "$HOME/.local" workbuddy-ssh-kit`。本地工作区配置和 OpenSSH 的 known_hosts 独立存放，按需保留。远端项目文件不会因卸载而删除。

@@ -8,6 +8,9 @@ export class KitError extends Error {
   }
 }
 
+// A validated error response from the helper, distinct from a transport failure.
+export class RemoteError extends KitError {}
+
 export function failure(error: unknown): { code: string; message: string } {
   if (error instanceof KitError) return { code: error.code, message: error.message };
   if (error instanceof Error && error.name === 'AbortError') {

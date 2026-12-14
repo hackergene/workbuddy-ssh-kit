@@ -15,6 +15,15 @@ function separator(previous: string) {
   return previous && !previous.endsWith('\n') ? '\n' : '';
 }
 
+function formatOutput(job: Job) {
+  return (
+    (job.truncated ? t('truncated') : '') +
+    job.stdout +
+    (job.stderr ? separator(job.stdout) + job.stderr : '') +
+    (job.error ? separator(job.stderr || job.stdout) + job.error.message : '')
+  );
+}
+
 export function Commands({ w, folder }: { w: Summary; folder: string }) {
   const labels: Record<Job['state'], string> = {
     running: t('running'),
@@ -34,6 +43,7 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
   const [tick, refresh] = useState(0);
   const [terminal, setTerminal] = useState('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copiedOutput, setCopiedOutput] = useState(false);
   const scope = { workspace: w.id };
   useEffect(() => {
     let valid = true;
@@ -111,21 +121,36 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
         {local && <button onClick={showTerminal}>{t('terminal')}</button>}
       </div>
       <form
+        class="command-form"
         onSubmit={(e) => {
           e.preventDefault();
           void run();
         }}
       >
-        <textarea
-          value={command}
-          aria-label={t('remoteCommand')}
-          onInput={(e) => setCommand(e.currentTarget.value)}
-          placeholder={t('commandHint')}
-          spellcheck={false}
-          rows={3}
-        />
-        <div class="split">
-          <small>{t('commandWarning')}</small>
+        <div class="command-input">
+          <span class="prompt" aria-hidden="true">
+            $
+          </span>
+          <textarea
+            value={command}
+            aria-label={t('remoteCommand')}
+            onInput={(e) => setCommand(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.repeat || e.isComposing) return;
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void run();
+              }
+            }}
+            placeholder={t('commandHint')}
+            spellcheck={false}
+            rows={2}
+          />
+        </div>
+        <div class="split command-bar">
+          <small>
+            {t('commandWarning')} · {t('runShortcut')}
+          </small>
           <div class="inline">
             <select
               aria-label={t('timeout')}
@@ -137,7 +162,7 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
               <option value="3600">{t('oneHour')}</option>
             </select>
             <button class="primary" type="submit" disabled={busy || !command.trim()}>
-              <Play size={15} />
+              <Play size={13} />
               {t('run')}
             </button>
           </div>
@@ -148,8 +173,12 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
         <div class="job-list">
           <div class="split">
             <strong>{t('jobs')}</strong>
-            <button class="icon" onClick={() => refresh((n) => n + 1)} aria-label={t('refreshJobs')}>
-              <RefreshCw size={15} />
+            <button
+              class="icon tiny"
+              onClick={() => refresh((n) => n + 1)}
+              aria-label={t('refreshJobs')}
+            >
+              <RefreshCw size={14} />
             </button>
           </div>
           {!jobs.length && <small>{t('noJobs')}</small>}
@@ -161,9 +190,11 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
                 if (item.id === current) return;
                 select(item.id);
                 setJob(undefined);
+                setCopiedOutput(false);
               }}
             >
-              <span>
+              <span class="job-row-title">
+                <i class={'dot state-' + item.state} />
                 {labels[item.state]} · {item.id.slice(0, 6)}
               </span>
               <small>{timestamp(item.startedAt / 1000)}</small>
@@ -172,17 +203,36 @@ export function Commands({ w, folder }: { w: Summary; folder: string }) {
         </div>
         <div class="terminal">
           <div class="split">
-            <span>
+            <span class="term-status">
+              {job && <i class={'dot state-' + job.state} />}
               {job
                 ? labels[job.state] + (job.exitCode !== null ? t('exitCode', job.exitCode) : '')
                 : t('commandOutput')}
             </span>
-            {job && active(job) && (
-              <button onClick={stop} disabled={busy || job.state === 'stopping'}>
-                <Square size={12} />
-                {t('stop')}
-              </button>
-            )}
+            <div class="inline">
+              {job && (job.truncated || job.stdout || job.stderr || job.error) && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(formatOutput(job));
+                      setCopiedOutput(true);
+                      setTimeout(() => setCopiedOutput(false), 1500);
+                    } catch {
+                      setError(t('copyOutputFailed'));
+                    }
+                  }}
+                >
+                  {copiedOutput ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedOutput ? t('copiedShort') : t('copyOutput')}
+                </button>
+              )}
+              {job && active(job) && (
+                <button onClick={stop} disabled={busy || job.state === 'stopping'}>
+                  <Square size={11} />
+                  {t('stop')}
+                </button>
+              )}
+            </div>
           </div>
           {job ? (
             <pre>

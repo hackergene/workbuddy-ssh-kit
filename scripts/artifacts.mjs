@@ -54,7 +54,7 @@ export function sourceFiles() {
   for (const name of topLevel) files[project + '/' + name] = join(root, name);
   const folders = {
     '.github': /^(workflows|ISSUE_TEMPLATE)\/[\w.-]+\.yml$|^pull_request_template\.md$/,
-    docs: /^([\w.-]+\.md|images\/(setup|workspace|workspace-en|welcome|mobile)\.png)$/,
+    docs: /^([\w.-]+\.md|images\/(setup|workspace|workspace-en|welcome|mobile|project|project-settings)\.png)$/,
     marketplace: /^(CLI\.md|mcp\.json|connector-meta\.json)$/,
     scripts: /^[\w-]+\.mjs$/,
     src: /^[\w-]+\.(?:ts|py)$/,

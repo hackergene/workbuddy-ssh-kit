@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 
 MIN_PYTHON = (3, 8)
 MAX_FILE = 8 * 1024 * 1024
@@ -345,6 +346,120 @@ def search(fd, req):
     return {"matches": matches, "skipped": skipped, "truncated": False}
 
 
+def project_snapshot(root, req):
+    """One bounded delta over the existing SSH session. Never follow symlinks."""
+    known = {item["path"]: item for item in req["files"]}
+    rows, skipped, truncated = [], 0, False
+    byte_budget, wire_budget = 64 * 1024 * 1024, MAX_FILE
+    excluded = {
+        "node_modules",
+        "vendor",
+        "__pycache__",
+        "target",
+        "dist",
+        "build",
+        "coverage",
+        "venv",
+    }
+    reserved = {
+        "agents.md",
+        "agents.override.md",
+        "codebuddy.md",
+        "workbuddy.md",
+        "claude.md",
+        "gemini.md",
+        "mcp.json",
+        "workbuddy.local.md",
+        "codebuddy.local.md",
+        "claude.local.md",
+    }
+
+    def visible(name):
+        name = unicodedata.normalize("NFKC", name)
+        return (
+            valid_name(name)
+            and not name.startswith((".", "~"))
+            and not name.endswith(".")
+            and name == name.strip()
+            and not any(c in name for c in ("\\", ":"))
+            and name.lower() not in excluded | reserved
+            and not re.search(
+                r"^(id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|authorized_keys|known_hosts"
+                r"|credentials(\.\w+)?|secrets?(\.\w+)?)$|\.(key|pem|p12|pfx|jks|keystore)$",
+                name,
+                re.IGNORECASE,
+            )
+        )
+
+    def inspect(path, parent, name):
+        nonlocal byte_budget, wire_budget, skipped, truncated
+        item = known.get(path, {})
+        if item.get("hold"):
+            return
+        info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_FILE:
+            skipped += 1
+            return
+        stamp = f"{info.st_dev}-{info.st_ino}-{info.st_size}-{info.st_mtime_ns}-{info.st_ctime_ns}"
+        if item.get("stamp") == stamp:
+            rows.append({"path": path, "sha256": item["base"], "stamp": stamp})
+            return
+        if info.st_size > byte_budget:
+            truncated = True
+            return
+        data, opened = read_regular(parent, name, min(byte_budget, MAX_FILE))
+        byte_budget -= len(data)
+        current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if (
+            not os.path.samestat(info, opened)
+            or not os.path.samestat(info, current)
+            or current.st_ctime_ns != info.st_ctime_ns
+        ):
+            skipped += 1
+            return
+        digest = sha(data)
+        row = {"path": path, "sha256": digest, "stamp": stamp}
+        if item.get("base") != digest:
+            if wire_budget < len(data):
+                truncated = True
+                return
+            text(data)
+            row.update(bytes=len(data), base64=base64.b64encode(data).decode("ascii"))
+            wire_budget -= len(data)
+        rows.append(row)
+
+    for path in known:
+        names = parts(path)
+        try:
+            with directory(root, names[:-1]) as parent:
+                inspect(path, parent, names[-1])
+        except FileNotFoundError:
+            rows.append({"path": path, "missing": True})
+        except (OSError, RequestError):
+            skipped += 1
+    if req["discover"]:
+        scanned = 0
+        for current, dirs, files, parent in os.fwalk(".", dir_fd=root, follow_symlinks=False):
+            scanned += 1
+            if scanned > 10000:
+                return {"rows": rows, "skipped": skipped, "truncated": True}
+            dirs[:] = sorted(d for d in dirs if visible(d))
+            if current.count("/") >= 39:
+                dirs.clear()
+            for name in sorted(files):
+                scanned += 1
+                if scanned > 10000 or len(rows) >= 200 or byte_budget <= 0:
+                    return {"rows": rows, "skipped": skipped, "truncated": True}
+                path = os.path.join(current, name)[2:]
+                if path in known or not visible(name) or len(os.fsencode(path)) > 2048:
+                    continue
+                try:
+                    inspect(path, parent, name)
+                except (OSError, RequestError):
+                    skipped += 1
+    return {"rows": rows, "skipped": skipped, "truncated": truncated}
+
+
 def stop_group(process):
     # A second hangup during cancellation must not interrupt group cleanup.
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -419,6 +534,8 @@ def dispatch(req):
     if op == "probe":
         return probe(req["root"])
     with project(req["root"]) as root:
+        if op == "project_snapshot":
+            return project_snapshot(root, req)
         names = parts(req["path"])
         if op in ("list_files", "find_files", "search_files", "run_command"):
             with directory(root, names) as fd:

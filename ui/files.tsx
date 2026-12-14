@@ -1,6 +1,8 @@
 import { t } from './i18n.js';
+import { canCopy } from '../src/copy-path.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  ArrowDown,
   ArrowUp,
   Braces,
   Check,
@@ -15,6 +17,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  FolderSync,
   RefreshCw,
   Save,
   Search,
@@ -22,17 +25,17 @@ import {
   X,
 } from 'lucide-preact';
 import type { FileEntry, Listing, Match, SearchResult, Summary, TextPage } from '../src/model.js';
-import { call, explain } from './bridge.js';
+import { call, explain, local } from './bridge.js';
 import { bytes, ErrorLine, join, Loading, Modal, parent, timestamp } from './common.js';
 
 function FileIcon({ item }: { item: FileEntry }) {
-  if (item.kind === 'dir') return <Folder class="folder-icon" size={18} />;
-  if (item.kind === 'link') return <FileSymlink size={17} />;
-  if (/\.(md|txt|rst|csv|log)$/i.test(item.name)) return <FileText size={17} class="doc-icon" />;
-  if (/\.(json|yaml|yml|toml)$/i.test(item.name)) return <Braces size={17} class="config-icon" />;
+  if (item.kind === 'dir') return <Folder class="folder-icon" size={16} />;
+  if (item.kind === 'link') return <FileSymlink size={15} class="file-icon" />;
+  if (/\.(md|txt|rst|csv|log)$/i.test(item.name)) return <FileText size={15} class="file-icon" />;
+  if (/\.(json|yaml|yml|toml)$/i.test(item.name)) return <Braces size={15} class="file-icon" />;
   if (/\.(jsx?|tsx?|css|html|vue|rs|sh|py|java|php|go|rb|c|h|cpp)$/i.test(item.name))
-    return <FileCode2 size={17} class="code-icon" />;
-  return <File size={17} />;
+    return <FileCode2 size={15} class="file-icon" />;
+  return <File size={15} class="file-icon" />;
 }
 
 async function download(workspace: string, path: string) {
@@ -67,8 +70,9 @@ interface ViewerProps {
   line?: number;
   close: () => void;
   changed: () => void;
+  selectDraft: (path: string) => void;
 }
-function Viewer({ w, path, line, close, changed }: ViewerProps) {
+function Viewer({ w, path, line, close, changed, selectDraft }: ViewerProps) {
   const [start, setStart] = useState(line ? Math.max(1, line - 10) : 1);
   const [history, setHistory] = useState<number[]>([]);
   const [page, setPage] = useState<TextPage>();
@@ -126,6 +130,8 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
     else close();
   }
   const partial = !!page && (start > 1 || page.next !== null);
+  const currentText = editing ? edit : original;
+  const lineCount = page ? (currentText ? currentText.replace(/\n$/, '').split('\n').length : 0) : 0;
   return (
     <Modal title={path} close={leave} wide>
       {discard && (
@@ -138,12 +144,29 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
         </div>
       )}
       <div class="viewer">
-        <div class="split">
-          <small>{page ? bytes(page.bytes) + ' · UTF-8' + (partial ? t('paged') : '') : ''}</small>
+        <div class="split viewer-bar">
+          <div class="meta-pills">
+            {page && (
+              <>
+                <span>{bytes(page.bytes)}</span>
+                <span>{lineCount === 1 ? t('singleLine') : t('linesCount', lineCount)}</span>
+                <span>UTF-8</span>
+                <span>{crlf ? 'CRLF' : 'LF'}</span>
+                {partial && <span>{t('paged').replace(/^ · /, '')}</span>}
+              </>
+            )}
+            {editing && <span class="shortcut-hint">{t('saveShortcut')}</span>}
+          </div>
           <div class="inline">
+            {local && page && !editing && canCopy(path) && (
+              <button onClick={() => selectDraft(path)}>
+                <FolderSync size={14} />
+                {t('copyAdd')}
+              </button>
+            )}
             {!editing && (
               <button onClick={() => download(w.id, path).catch((e) => setError(explain(e)))}>
-                <Download size={15} />
+                <Download size={14} />
                 {t('download')}
               </button>
             )}
@@ -164,7 +187,7 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
                   {t('cancel')}
                 </button>
                 <button class="primary" onClick={save} disabled={busy || !dirty}>
-                  <Save size={15} />
+                  <Save size={14} />
                   {t('save')}
                 </button>
               </>
@@ -179,7 +202,7 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
               saveDownload(new Blob([edit], { type: 'text/plain;charset=utf-8' }), path + '.draft.txt')
             }
           >
-            <Download size={15} />
+            <Download size={14} />
             {t('saveDraft')}
           </button>
         )}
@@ -192,6 +215,13 @@ function Viewer({ w, path, line, close, changed }: ViewerProps) {
             aria-label={t('fileContent')}
             value={edit}
             onInput={(e) => setEdit(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.repeat || e.isComposing) return;
+              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                if (dirty && !busy) void save();
+              }
+            }}
             disabled={busy}
           />
         ) : page ? (
@@ -242,11 +272,15 @@ export function Files({
   folder,
   go,
   online,
+  selectDraft,
+  saveFolder,
 }: {
   w: Summary;
   folder: string;
   go: (s: string) => void;
   online: (ok: boolean) => void;
+  selectDraft: (path: string) => void;
+  saveFolder?: () => void;
 }) {
   const [page, setPage] = useState<Listing>();
   const [offset, setOffset] = useState(0);
@@ -260,7 +294,16 @@ export function Files({
   const [createError, setCreateError] = useState('');
   const [filter, setFilter] = useState('');
   const [hidden, showHidden] = useState(false);
+  const [sort, setSort] = useState<{ key: 'name' | 'size' | 'modified'; dir: 'asc' | 'desc' } | null>(
+    null,
+  );
   const uploadRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const [queue, setQueue] = useState<File[]>([]);
+  const [uploadError, setUploadError] = useState('');
+  const [sent, setSent] = useState(0);
+  const stopQueue = useRef(false);
   const scope = { workspace: w.id };
   const editable = w.mode !== 'read';
   const limit = 100;
@@ -313,198 +356,385 @@ export function Files({
       setBusy(false);
     }
   }
-  async function upload(file: File) {
+
+  function chooseUpload(files: File[], dropped = false) {
+    if (!files.length || !editable || busy || queue.length) return;
+    setNotice('');
+    setError('');
+    setUploadError('');
+    setSent(0);
+    if (files.length > 20 || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) {
+      setError(t('dropLimit'));
+      return;
+    }
+    if (files.some((file) => file.size > 8 * 1024 * 1024)) {
+      setError(t('fileTooLarge'));
+      return;
+    }
+    if (
+      files.some(
+        (file) =>
+          !file.name ||
+          file.name === '.' ||
+          file.name === '..' ||
+          /[\\/\u0000-\u001f\u007f\p{Cf}]/u.test(file.name),
+      ) ||
+      new Set(files.map((file) => file.name.normalize('NFC').toLowerCase())).size !== files.length
+    ) {
+      setError(t('dropNames'));
+      return;
+    }
+    if (!dropped && files.length === 1) void upload(files, false);
+    else setQueue(files);
+  }
+
+  async function upload(files: File[], reviewed: boolean) {
+    if (busy || !editable) return;
     setError('');
     setNotice('');
+    setUploadError('');
+    stopQueue.current = false;
     setBusy(true);
+    let completed = 0;
     try {
-      const base64 = await readSelection(file);
-      await call('upload_file', { ...scope, path: join(folder, file.name), base64, expected: 'new' });
-      setNotice(t('uploaded', file.name));
-      reload((n) => n + 1);
+      for (const file of files) {
+        if (stopQueue.current) break;
+        const base64 = await readSelection(file);
+        await call('upload_file', { ...scope, path: join(folder, file.name), base64, expected: 'new' });
+        completed++;
+        if (reviewed) {
+          setSent(sent + completed);
+          setQueue(files.slice(completed));
+        }
+      }
+      if (completed === files.length)
+        setNotice(reviewed ? t('batchSent', sent + completed) : t('uploaded', files[0]!.name));
     } catch (e) {
-      setError(explain(e));
+      if (reviewed) setUploadError(files[completed]!.name + ' · ' + explain(e));
+      else setError(explain(e));
     } finally {
+      if (completed) reload((n) => n + 1);
       setBusy(false);
     }
   }
-  const rows =
-    page?.entries.filter(
-      (item) =>
-        (hidden || !item.name.startsWith('.')) && item.name.toLowerCase().includes(filter.toLowerCase()),
-    ) ?? [];
+
+  function clearDrop() {
+    dragDepth.current = 0;
+    setDragging(false);
+  }
+
+  function toggleSort(key: 'name' | 'size' | 'modified') {
+    const first: 'asc' | 'desc' = key === 'name' ? 'asc' : 'desc';
+    const second: 'asc' | 'desc' = first === 'asc' ? 'desc' : 'asc';
+    setSort((prev) =>
+      prev?.key !== key ? { key, dir: first } : prev.dir === first ? { key, dir: second } : null,
+    );
+  }
+  const rows = useMemo(() => {
+    const filtered =
+      page?.entries.filter(
+        (item) =>
+          (hidden || !item.name.startsWith('.')) &&
+          item.name.toLowerCase().includes(filter.toLowerCase()),
+      ) ?? [];
+    if (!sort) return filtered;
+    const factor = sort.dir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if ((a.kind === 'dir') !== (b.kind === 'dir')) return a.kind === 'dir' ? -1 : 1;
+      if (sort.key === 'size') return (a.size - b.size) * factor;
+      if (sort.key === 'modified') return (a.modified - b.modified) * factor;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * factor;
+    });
+  }, [page, hidden, filter, sort]);
   const pieces = folder === '.' ? [] : folder.split('/');
+  const sortMark = (key: 'name' | 'size' | 'modified') =>
+    sort?.key === key ? sort.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} /> : null;
   return (
-    <section class="files">
-      <div class="pathbar">
-        <button
-          class="icon"
-          aria-label={t('up')}
-          disabled={folder === '.' || busy}
-          onClick={() => navigate(parent(folder))}
-        >
-          <ArrowUp size={17} />
-        </button>
-        <div class="crumbs">
-          <button class="link" onClick={() => navigate('.')} title={w.root}>
-            <FolderOpen size={16} />
-            {w.root.split('/').at(-1) || '/'}
-          </button>
-          {pieces.map((piece, i) => (
-            <span key={i}>
-              <ChevronRight size={14} />
-              <button class="link" onClick={() => navigate(pieces.slice(0, i + 1).join('/'))}>
-                {piece}
-              </button>
-            </span>
-          ))}
+    <section
+      class={'files' + (dragging ? ' dragging' : '')}
+      onDragEnter={(event) => {
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        event.preventDefault();
+        dragDepth.current++;
+        if (editable && !busy && !viewer && !create && !queue.length) setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = editable && !busy ? 'copy' : 'none';
+      }}
+      onDragLeave={() => {
+        if (--dragDepth.current <= 0) clearDrop();
+      }}
+      onDrop={(event) => {
+        const data = event.dataTransfer;
+        if (!data?.types.includes('Files')) return;
+        event.preventDefault();
+        clearDrop();
+        if (viewer || create || queue.length || busy || !editable) return;
+        if (Array.from(data.items).some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
+          setError(t('dropFolder'));
+          return;
+        }
+        chooseUpload(Array.from(data.files), true);
+      }}
+    >
+      {dragging && (
+        <div class="files-drop">
+          <Upload size={19} />
+          {t('dropHint', w.host)}
         </div>
-        <button
-          class="icon"
-          aria-label={t('refreshFolder')}
-          onClick={() => {
-            setNotice('');
-            reload((n) => n + 1);
-          }}
-          disabled={busy}
-        >
-          <RefreshCw class={busy ? 'spin' : ''} size={16} />
-        </button>
-        {editable && (
-          <>
-            <span class="sep" />
-            <button
-              class="icon"
-              aria-label={t('newFile')}
-              disabled={busy}
-              onClick={() => {
-                setName('');
-                setCreateError('');
-                setCreate('file');
-              }}
-            >
-              <FilePlus2 size={17} />
-            </button>
-            <button
-              class="icon"
-              aria-label={t('newDirectory')}
-              disabled={busy}
-              onClick={() => {
-                setName('');
-                setCreateError('');
-                setCreate('dir');
-              }}
-            >
-              <FolderPlus size={17} />
-            </button>
-            <button class="upload" disabled={busy} onClick={() => uploadRef.current?.click()}>
-              <Upload size={15} />
-              {t('upload')}
-            </button>
-            <input
-              hidden
-              type="file"
-              ref={uploadRef}
-              aria-label={t('chooseFile')}
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = '';
-                if (file) void upload(file);
-              }}
-            />
-          </>
-        )}
-      </div>
-      <div class="filter-row">
-        <div class="filter">
-          <Search size={15} />
-          <input
-            aria-label={t('filterPage')}
-            placeholder={t('filterFiles')}
-            value={filter}
-            onInput={(e) => setFilter(e.currentTarget.value)}
-          />
-        </div>
-        <label class="toggle">
-          <input
-            type="checkbox"
-            checked={hidden}
-            onChange={(e) => showHidden(e.currentTarget.checked)}
-          />
-          {t('hidden')}
-        </label>
-      </div>
+      )}
       <ErrorLine message={error} />
       {notice && (
         <div class="notice" role="status">
-          <Check size={15} />
+          <Check size={14} />
           {notice}
-          <button class="icon" onClick={() => setNotice('')} aria-label={t('dismiss')}>
-            <X size={15} />
+          <button class="icon tiny" onClick={() => setNotice('')} aria-label={t('dismiss')}>
+            <X size={14} />
           </button>
         </div>
       )}
-      {busy && !page ? (
-        <Loading label={t('reading')} />
-      ) : (
-        page && (
-          <div class="table-wrap">
-            <table aria-label={t('remoteFiles')}>
-              <thead>
-                <tr>
-                  <th>{t('name')}</th>
-                  <th>{t('size')}</th>
-                  <th>{t('modified')}</th>
-                  <th aria-label={t('actions')} />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((item) => (
-                  <tr key={item.name}>
-                    <td>
-                      <button
-                        class="entry"
-                        disabled={busy || !['file', 'dir'].includes(item.kind)}
-                        title={item.name}
-                        onClick={() =>
-                          item.kind === 'dir'
-                            ? navigate(join(folder, item.name))
-                            : setViewer({ path: join(folder, item.name) })
-                        }
-                      >
-                        <FileIcon item={item} />
-                        <span>{item.name}</span>
-                      </button>
-                    </td>
-                    <td>
-                      {item.kind === 'dir' ? '—' : item.kind === 'link' ? t('link') : bytes(item.size)}
-                    </td>
-                    <td>{timestamp(item.modified)}</td>
-                    <td>
-                      {item.kind === 'file' ? (
-                        <button
-                          class="icon"
-                          aria-label={t('downloadName', item.name)}
-                          onClick={() =>
-                            download(w.id, join(folder, item.name)).catch((e) => setError(explain(e)))
-                          }
-                        >
-                          <Download size={15} />
-                        </button>
-                      ) : item.kind === 'dir' ? (
-                        <ChevronRight size={15} />
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!rows.length && (
-              <div class="blank">{page.entries.length ? t('noMatches') : t('directoryEmpty')}</div>
+      <div class="explorer">
+        <div class="pathbar">
+          <button
+            class="icon"
+            aria-label={t('up')}
+            disabled={folder === '.' || busy}
+            onClick={() => navigate(parent(folder))}
+          >
+            <ArrowUp size={15} />
+          </button>
+          <div class="crumbs">
+            <button class="link" onClick={() => navigate('.')} title={w.root}>
+              <FolderOpen size={14} />
+              {w.root.split('/').at(-1) || '/'}
+            </button>
+            {pieces.map((piece, i) => (
+              <span key={i}>
+                <ChevronRight size={13} />
+                <button class="link" onClick={() => navigate(pieces.slice(0, i + 1).join('/'))}>
+                  {piece}
+                </button>
+              </span>
+            ))}
+          </div>
+          <div class="path-actions">
+            {saveFolder && (
+              <button
+                class="icon"
+                disabled={busy || !page || !!error}
+                title={t('saveFolder')}
+                aria-label={t('saveFolder')}
+                onClick={saveFolder}
+              >
+                <FolderSync size={15} />
+              </button>
+            )}
+            <button
+              class="icon"
+              aria-label={t('refreshFolder')}
+              onClick={() => {
+                setNotice('');
+                reload((n) => n + 1);
+              }}
+              disabled={busy}
+            >
+              <RefreshCw class={busy ? 'spin' : ''} size={14} />
+            </button>
+            {editable && (
+              <>
+                <span class="sep" />
+                <button
+                  class="icon"
+                  aria-label={t('newFile')}
+                  title={t('newFile')}
+                  disabled={busy}
+                  onClick={() => {
+                    setName('');
+                    setCreateError('');
+                    setCreate('file');
+                  }}
+                >
+                  <FilePlus2 size={15} />
+                </button>
+                <button
+                  class="icon"
+                  aria-label={t('newDirectory')}
+                  title={t('newDirectory')}
+                  disabled={busy}
+                  onClick={() => {
+                    setName('');
+                    setCreateError('');
+                    setCreate('dir');
+                  }}
+                >
+                  <FolderPlus size={15} />
+                </button>
+                <button
+                  class="upload"
+                  title={t('dropHint', w.host)}
+                  disabled={busy}
+                  onClick={() => uploadRef.current?.click()}
+                >
+                  <Upload size={13} />
+                  {t('upload')}
+                </button>
+                <input
+                  hidden
+                  type="file"
+                  multiple
+                  disabled={busy}
+                  ref={uploadRef}
+                  aria-label={t('chooseFile')}
+                  onChange={(e) => {
+                    const files = Array.from(e.currentTarget.files ?? []);
+                    e.currentTarget.value = '';
+                    chooseUpload(files);
+                  }}
+                />
+              </>
             )}
           </div>
-        )
-      )}
+        </div>
+        <div class="filter-row">
+          <div class="filter">
+            <Search size={13} />
+            <input
+              aria-label={t('filterPage')}
+              placeholder={t('filterFiles')}
+              value={filter}
+              onInput={(e) => setFilter(e.currentTarget.value)}
+            />
+          </div>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={hidden}
+              onChange={(e) => showHidden(e.currentTarget.checked)}
+            />
+            {t('hidden')}
+          </label>
+        </div>
+        {busy && !page ? (
+          <Loading label={t('reading')} />
+        ) : (
+          page && (
+            <div class="table-wrap">
+              <table aria-label={t('remoteFiles')}>
+                <thead>
+                  <tr>
+                    <th
+                      aria-sort={
+                        sort?.key === 'name' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        class="sort-btn"
+                        aria-label={t('sortBy', t('name'))}
+                        onClick={() => toggleSort('name')}
+                      >
+                        {t('name')}
+                        {sortMark('name')}
+                      </button>
+                    </th>
+                    <th
+                      aria-sort={
+                        sort?.key === 'size' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        class="sort-btn"
+                        aria-label={t('sortBy', t('size'))}
+                        onClick={() => toggleSort('size')}
+                      >
+                        {t('size')}
+                        {sortMark('size')}
+                      </button>
+                    </th>
+                    <th
+                      aria-sort={
+                        sort?.key === 'modified'
+                          ? sort.dir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        class="sort-btn"
+                        aria-label={t('sortBy', t('modified'))}
+                        onClick={() => toggleSort('modified')}
+                      >
+                        {t('modified')}
+                        {sortMark('modified')}
+                      </button>
+                    </th>
+                    <th aria-label={t('actions')} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((item) => (
+                    <tr key={item.name}>
+                      <td>
+                        <button
+                          class="entry"
+                          disabled={busy || !['file', 'dir'].includes(item.kind)}
+                          title={item.name}
+                          onClick={() =>
+                            item.kind === 'dir'
+                              ? navigate(join(folder, item.name))
+                              : setViewer({ path: join(folder, item.name) })
+                          }
+                        >
+                          <FileIcon item={item} />
+                          <span>{item.name}</span>
+                        </button>
+                      </td>
+                      <td>
+                        {item.kind === 'dir' ? '—' : item.kind === 'link' ? t('link') : bytes(item.size)}
+                      </td>
+                      <td>{timestamp(item.modified)}</td>
+                      <td>
+                        {local &&
+                          item.kind === 'file' &&
+                          item.size <= 8 * 1024 * 1024 &&
+                          canCopy(join(folder, item.name)) && (
+                            <button
+                              class="icon row-action"
+                              aria-label={t('copyAddName', item.name)}
+                              title={t('copyAdd')}
+                              onClick={() => selectDraft(join(folder, item.name))}
+                            >
+                              <FolderSync size={14} />
+                            </button>
+                          )}
+                        {item.kind === 'file' ? (
+                          <button
+                            class="icon row-action"
+                            aria-label={t('downloadName', item.name)}
+                            onClick={() =>
+                              download(w.id, join(folder, item.name)).catch((e) => setError(explain(e)))
+                            }
+                          >
+                            <Download size={14} />
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!rows.length && (
+                <div class="blank">{page.entries.length ? t('noMatches') : t('directoryEmpty')}</div>
+              )}
+            </div>
+          )
+        )}
+      </div>
       {page && (
         <div class="pagebar">
           <span>{t('pageCount', rows.length)}</span>
@@ -521,9 +751,54 @@ export function Files({
           )}
         </div>
       )}
+      {!!queue.length && (
+        <Modal
+          title={t('dropTitle')}
+          close={() => {
+            if (!busy) setQueue([]);
+          }}
+        >
+          <div class="form upload-queue">
+            <div class="copy-target">
+              <FolderOpen size={16} />
+              <strong>{w.host}</strong>
+              <code>{folder === '.' ? w.root : w.root.replace(/\/$/, '') + '/' + folder}</code>
+            </div>
+            <p>{t('dropHelp')}</p>
+            <ul>
+              {queue.map((file) => (
+                <li key={file.name}>
+                  <bdi>{file.name}</bdi>
+                  <small>{bytes(file.size)}</small>
+                </li>
+              ))}
+            </ul>
+            {sent > 0 && <small role="status">{t('batchSent', sent)}</small>}
+            <ErrorLine message={uploadError} />
+            <div class="actions">
+              {busy ? (
+                <button
+                  onClick={() => {
+                    stopQueue.current = true;
+                  }}
+                >
+                  {t('dropStop')}
+                </button>
+              ) : (
+                <button onClick={() => setQueue([])}>{t('cancel')}</button>
+              )}
+              <button class="primary" disabled={busy} onClick={() => void upload(queue, true)}>
+                <Upload size={14} />
+                {t('dropConfirm', queue.length)}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {viewer && (
         <Viewer
           w={w}
+          selectDraft={selectDraft}
           path={viewer.path}
           close={() => setViewer(undefined)}
           changed={() => reload((n) => n + 1)}
@@ -558,7 +833,15 @@ export function Files({
   );
 }
 
-export function SearchView({ w, folder }: { w: Summary; folder: string }) {
+export function SearchView({
+  w,
+  folder,
+  selectDraft,
+}: {
+  w: Summary;
+  folder: string;
+  selectDraft: (path: string) => void;
+}) {
   const [text, setText] = useState('');
   const [glob, setGlob] = useState('');
   const [results, setResults] = useState<SearchResult>();
@@ -636,6 +919,7 @@ export function SearchView({ w, folder }: { w: Summary; folder: string }) {
       {viewer && (
         <Viewer
           path={viewer.path}
+          selectDraft={selectDraft}
           line={viewer.line}
           w={w}
           close={() => setViewer(undefined)}

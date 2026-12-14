@@ -1,9 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ssh-kit",
-  "version": "1.0.1",
-  "description": "使用本机 OpenSSH 连接远程工作区，浏览和编辑文件，搜索代码并运行命令。",
-  "author": { "name": "workbuddy-ssh-kit contributors" },
+  "version": "2.0.0-rc.2",
+  "description": "在 WorkBuddy 分组中连接 SSH 项目，浏览与同步文本文件，远程编辑代码、运行测试和管理任务。",
+  "author": {
+    "name": "workbuddy-ssh-kit contributors"
+  },
   "homepage": "https://github.com/hackergene/workbuddy-ssh-kit#readme",
   "repository": "https://github.com/hackergene/workbuddy-ssh-kit",
   "license": "MIT",
@@ -11,22 +13,30 @@
   "extensions": {
     "ai.workbuddy": {
       "schemaVersion": "1.0.0",
-      "policy": { "minWorkbuddyVersion": "5.12.4" },
+      "policy": {
+        "minWorkbuddyVersion": "5.12.4"
+      },
       "display": {
-        "displayName": { "zh": "ssh-kit", "en": "ssh-kit" },
+        "displayName": {
+          "zh": "ssh-kit",
+          "en": "ssh-kit"
+        },
         "description": {
-          "zh": "使用本机 OpenSSH 连接远程工作区，浏览和编辑文件，搜索代码并运行命令。",
-          "en": "Browse, edit and search remote workspaces and run commands over OpenSSH."
+          "zh": "在 WorkBuddy 分组中连接 SSH 项目，浏览与同步文本文件，远程编辑代码、运行测试和管理任务。",
+          "en": "Connect WorkBuddy groups to SSH projects, sync text files, edit remote code and run tests and jobs."
         }
       },
       "connectors": [
         {
           "id": "ssh-kit.ssh-kit",
           "name": "ssh-kit",
-          "displayName": { "zh": "ssh-kit", "en": "ssh-kit" },
+          "displayName": {
+            "zh": "ssh-kit",
+            "en": "ssh-kit"
+          },
           "description": {
-            "zh": "通过本机 OpenSSH 访问已授权的远程目录。默认只读，可分别开启编辑与命令执行。",
-            "en": "Access configured SSH workspaces. Start read-only and opt in to edits or shell access."
+            "zh": "连接后可在任务中说「打开 ssh-kit 本机管理面板」。默认只读，编辑和命令执行需单独授权。",
+            "en": "After connecting, ask “Open the ssh-kit local panel”. Start read-only and opt in to edits or shell access."
           },
           "provider": "ssh-kit"
         }

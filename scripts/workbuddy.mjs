@@ -13,14 +13,16 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const plugin = 'ssh-kit';
 const marketplaceName = 'workbuddy-plugins-local';
 const qualified = plugin + '@' + marketplaceName;
+const pluginData = (home) => join(home, 'plugins', 'data', plugin + '-' + marketplaceName);
 const entryScript = fileURLToPath(import.meta.url);
 const digest = (content) => createHash('sha256').update(content).digest('hex');
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -68,6 +70,29 @@ function hashTree(folder) {
   );
 }
 
+// In WorkBuddy 5.12.4 the desktop connector and bundled CLI expand different
+// root variables. Only the local registration is bound to this profile. Keep
+// the portable archive free of machine paths and never resolve code from cwd.
+function cacheRoot(home, version) {
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version))
+    throw new Error('Invalid ssh-kit version.');
+  return join(home, 'plugins', 'cache', marketplaceName, plugin, version);
+}
+
+function bindLocalServer(target, home, version) {
+  const path = join(target, 'mcp.json');
+  const config = json(path);
+  const root = cacheRoot(home, version);
+  config.mcpServers[plugin] = {
+    type: 'stdio',
+    command: 'node',
+    args: [join(root, 'dist', 'cli.cjs'), 'serve'],
+    // Share the same profile even if the desktop probe omits plugin variables.
+    env: { CODEBUDDY_PLUGIN_DATA: pluginData(home) },
+  };
+  writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+}
+
 function register({ home, marketplace, scripts }, source, replace) {
   const entry = join(marketplace, plugin);
   const validate = (file, path) =>
@@ -106,6 +131,7 @@ function register({ home, marketplace, scripts }, source, replace) {
       mkdirSync(dirname(join(target, file)), { recursive: true });
       copyFileSync(input, join(target, file));
     }
+    bindLocalServer(target, home, manifest.version);
     validate('validate_plugin.py', target);
     const existing = existsSync(entry);
     if (existing && (!lstatSync(entry).isDirectory() || lstatSync(entry).isSymbolicLink()))
@@ -168,9 +194,44 @@ function install({ home, marketplace, cli }) {
       'WorkBuddy did not confirm installation of the requested version. Check the local plugin manager.',
     );
   }
+  installedEntry(home, result);
   console.log(
     'Installed ' + qualified + ' ' + expected + '. Restart WorkBuddy and check the ssh-kit connector.',
   );
+}
+
+function installedEntry(home, result) {
+  const root = cacheRoot(home, result.version);
+  const cli = join(root, 'dist', 'cli.cjs');
+  const server = json(join(root, 'mcp.json')).mcpServers?.[plugin];
+  const entry = server?.args?.[0];
+  if (
+    server?.command !== 'node' ||
+    server?.args?.length !== 2 ||
+    server.args[1] !== 'serve' ||
+    server.env?.CODEBUDDY_PLUGIN_DATA !== pluginData(home) ||
+    entry !== cli ||
+    realpathSync(result.installPath) !== realpathSync(root) ||
+    realpathSync(cli) !== join(realpathSync(home), relative(home, cli))
+  )
+    throw new Error(
+      'WorkBuddy cached a different MCP entry. Check the installed version and plugin directory.',
+    );
+  return cli;
+}
+
+// Start the installed build, never an arbitrary script from the registry or cwd.
+// Reuse this process so Ctrl+C closes the server and all its SSH connections.
+async function installedCommand(args) {
+  const { home } = locateWorkBuddy();
+  const registry = join(home, 'plugins', 'installed_plugins.json');
+  const current =
+    existsSync(registry) && json(registry).plugins?.[qualified]?.find((p) => p.scope === 'user');
+  if (!current) throw new Error('Install ssh-kit in the WorkBuddy local marketplace first.');
+  const cli = installedEntry(home, current);
+  process.env.CODEBUDDY_PLUGIN_DATA = pluginData(home);
+  process.argv = [process.execPath, cli, ...args];
+  await import(pathToFileURL(cli).href);
 }
 
 export function setupWorkBuddy(source, args) {
@@ -192,7 +253,13 @@ if (
   realpathSync(process.argv[1]) === realpathSync(entryScript)
 ) {
   try {
-    setupWorkBuddy(dirname(entryScript), process.argv.slice(2));
+    if (process.argv[2] === 'panel' && process.argv.length === 3)
+      await installedCommand(['ui', '--no-open']);
+    else if (process.argv[2] === 'project-connector' && process.argv.length === 3)
+      await installedCommand(['mcp-config', '--project-only']);
+    else if (process.argv[2] === 'shell-init' && process.argv[3] === 'zsh' && process.argv.length === 4)
+      await installedCommand(['shell-init', 'zsh']);
+    else setupWorkBuddy(dirname(entryScript), process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

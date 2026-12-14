@@ -4,6 +4,33 @@ import type { ComponentChildren } from 'preact';
 import { CircleAlert, LoaderCircle, LockKeyhole, PencilLine, SquareTerminal, X } from 'lucide-preact';
 import type { Mode } from '../src/model.js';
 
+export type Theme = 'light' | 'dark';
+const themeKey = 'ssh-kit-theme';
+
+function preferredTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(themeKey);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    /* Opaque origin in sandboxed MCP Apps iframe. */
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+export let theme: Theme = preferredTheme();
+document.documentElement.dataset.theme = theme;
+
+export function switchTheme(): Theme {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem(themeKey, theme);
+  } catch {
+    /* In-memory only. */
+  }
+  return theme;
+}
+
 export const permissions = {
   read: {
     get label() {

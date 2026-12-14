@@ -10,18 +10,29 @@ import { WorkspaceService } from './service.js';
 import { SshTransport } from './ssh.js';
 import { WorkspaceStore } from './store.js';
 import { requireMode } from './model.js';
+import { detectScope, mismatch, type Scope } from './project.js';
+import { connector, requireAutoTerminal, shellInit } from './integration.js';
+import { readOptions } from './project-settings.js';
 
 declare const VERSION: string;
 
 const usage = `workbuddy-ssh-kit ${VERSION}
-  serve                            WorkBuddy MCP server over stdio (default)
+  serve [--workspace ID|--project-only]  WorkBuddy MCP server over stdio (default)
   ui [--no-open]                   Open the local workspace manager
   doctor                           Check the local runtime without connecting
-  mcp-config                       Print JSON for a custom WorkBuddy MCP server
+  mcp-config [--workspace ID|--project-only]  Print custom connector JSON
   list                             List configured workspaces
   add NAME HOST ROOT [--mode read|edit|shell] [--user USER] [--port PORT] [--identity PATH]
   remove ID                        Forget a workspace, keeping remote files
-  terminal ID                      Interactive SSH terminal in a shell workspace
+  copy init|status ID              Prepare or inspect a local working copy
+  copy pull ID PATH                Pull a selected remote text file
+  copy push ID PATH REVISION       Submit the reviewed draft from copy status
+  copy resolve ID PATH REVISION merged|remote
+                                   Rebase on the remote version without uploading
+  project status|refresh|watch ID  Inspect or follow a project configured in the panel
+  project configure ID JSON        Configure sync, writeBack, terminal and remoteTools
+  shell-init zsh                   Print optional macOS WorkBuddy shell integration
+  terminal [--here] ID             Open SSH, optionally requiring this working copy
   -h, --help                       Show this help
   -v, -V, --version                Print the version
 
@@ -47,7 +58,15 @@ function parseAdd(args: string[]) {
 
 async function main() {
   const [command = 'serve', ...args] = process.argv.slice(2);
-  if (!['add', 'remove', 'terminal', 'ui'].includes(command) && args.length)
+  const acceptsScope = command === 'serve' || command === 'mcp-config';
+  const projectOnly = acceptsScope && args.length === 1 && args[0] === '--project-only';
+  if (acceptsScope && args.length && !projectOnly && (args.length !== 2 || args[0] !== '--workspace'))
+    throw new KitError('USAGE', usage);
+  if (
+    !acceptsScope &&
+    !['add', 'remove', 'terminal', 'ui', 'copy', 'project', 'shell-init'].includes(command) &&
+    args.length
+  )
     throw new KitError('USAGE', usage);
   if (['--version', '-v', '-V'].includes(command)) {
     console.log(VERSION);
@@ -63,7 +82,23 @@ async function main() {
   const transport = new SshTransport(readFileSync(join(__dirname, 'remote.py'), 'utf8'), {
     config: process.env.SSH_KIT_CONFIG,
   });
-  const service = new WorkspaceService(store, transport);
+  let scope: Scope | undefined;
+  let bindingError: Error | undefined;
+  try {
+    scope = detectScope(store, acceptsScope ? args[1] : undefined);
+    if (command === 'serve' && projectOnly && !scope?.project)
+      throw new KitError(
+        'UNBOUND',
+        'ssh-kit-project only runs in a managed project. Choose its folder in WorkBuddy and start a new task.',
+      );
+  } catch (error) {
+    if (command !== 'serve' || !(error instanceof KitError)) throw error;
+    // A mismatched plugin profile must never expose the global inventory.
+    // Keep stdio alive so the host can show the exact binding error.
+    bindingError = error;
+    scope = undefined;
+  }
+  const service = new WorkspaceService(store, transport, scope);
   const html = () => readFileSync(join(__dirname, 'panel.html'), 'utf8');
   let panel: Awaited<ReturnType<typeof startPanel>> | undefined;
   let opening: ReturnType<typeof startPanel> | undefined;
@@ -99,16 +134,18 @@ async function main() {
   process.once('exit', close);
   switch (command) {
     case 'mcp-config': {
-      const entry = {
-        type: 'stdio',
-        command: process.execPath,
-        args: [join(__dirname, 'cli.cjs'), 'serve'],
-      };
-      console.log(JSON.stringify({ mcpServers: { 'ssh-kit': entry } }, null, 2));
+      console.log(
+        JSON.stringify(
+          connector(store, transport.configPath, projectOnly ? 'project-only' : scope?.id),
+          null,
+          2,
+        ),
+      );
       return;
     }
     case 'serve': {
-      const server = createMcpServer(service, html(), VERSION);
+      const server = createMcpServer(service, html(), VERSION, bindingError);
+      if (scope?.project && !bindingError) service.live.watch(scope.id);
       server.onclose = close;
       await server.connect(new StdioServerTransport());
       return;
@@ -178,11 +215,90 @@ async function main() {
       if (args.length !== 1) throw new KitError('USAGE', usage);
       await service.admin('admin_remove', { workspace: args[0] });
       return;
+    case 'copy': {
+      const [action, workspace, path, revision, choice] = args;
+      const count =
+        action === 'init' || action === 'status'
+          ? 2
+          : action === 'pull'
+            ? 3
+            : action === 'push'
+              ? 4
+              : action === 'resolve'
+                ? 5
+                : 0;
+      if (!count || args.length !== count) throw new KitError('USAGE', usage);
+      const data = await service.admin('admin_copy', {
+        action,
+        workspace,
+        ...(path !== undefined ? { path } : {}),
+        ...(revision !== undefined ? { revision } : {}),
+        ...(choice !== undefined ? { choice } : {}),
+      });
+      console.log(JSON.stringify(data, null, 2));
+      if (
+        path &&
+        (data.files as { path: string; state: string }[]).some(
+          (row) => row.path === path && row.state === 'conflict',
+        )
+      )
+        process.exitCode = 2;
+      return;
+    }
+    case 'shell-init':
+      if (args.length !== 1 || args[0] !== 'zsh') throw new KitError('USAGE', usage);
+      console.log(shellInit(store, transport.configPath));
+      return;
+    case 'project': {
+      const [action, workspace, json] = args;
+      if (
+        !action ||
+        !workspace ||
+        !['configure', 'refresh', 'status', 'watch'].includes(action) ||
+        args.length !== (action === 'configure' ? 3 : 2)
+      )
+        throw new KitError('USAGE', usage);
+      if (action === 'watch') {
+        const target = service.workspace(workspace);
+        if (readOptions(store, target).sync === 'off')
+          throw new KitError('SYNC_OFF', 'Enable file sync in the local manager first.');
+        service.live.watch(workspace, true);
+        console.log('Watching ' + workspace + '. Press Ctrl+C to stop.');
+        return;
+      }
+      let options: unknown;
+      if (json !== undefined)
+        try {
+          options = JSON.parse(json);
+        } catch {
+          throw new KitError('USAGE', usage);
+        }
+      const status = await service.admin('admin_project', {
+        action,
+        workspace,
+        ...(json !== undefined ? { options } : {}),
+      });
+      console.log(JSON.stringify(status, null, 2));
+      if ((status.project as { report?: { error?: unknown } } | undefined)?.report?.error)
+        process.exitCode = 2;
+      return;
+    }
     case 'terminal': {
-      if (args.length !== 1 || !args[0] || args[0].startsWith('-')) throw new KitError('USAGE', usage);
-      const workspace = store.get(args[0]);
+      const auto = args[0] === '--auto';
+      const here = args[0] === '--here' || auto;
+      const id = args[here ? 1 : 0];
+      if (args.length !== (here ? 2 : 1) || !id || id.startsWith('-'))
+        throw new KitError('USAGE', usage);
+      if (here && detectScope(store, undefined, process.cwd(), '')?.id !== id) throw mismatch();
+      const workspace = service.workspace(id);
       requireMode(workspace, 'shell');
-      process.exitCode = transport.terminal(workspace);
+      if (auto) requireAutoTerminal(store, workspace);
+      if (here) {
+        console.error('ssh-kit · ' + workspace.host + ' · ' + workspace.root);
+        service.live.watch(id);
+      }
+      process.exitCode = await transport.terminal(workspace, auto);
+      close();
       return;
     }
     default:

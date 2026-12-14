@@ -1,6 +1,6 @@
 {
   "name": "workbuddy-ssh-kit",
-  "version": "1.0.1",
+  "version": "2.0.0-rc.2",
   "private": true,
   "repository": {
     "type": "git",
@@ -22,9 +22,12 @@
     "format": "prettier --write .",
     "lint": "prettier --check . && npm run check",
     "test:ui": "npm run build && node --import tsx --test test/ui.e2e.ts",
+    "test:remote": "npm run build && node --import tsx --test test/remote.e2e.ts",
+    "test:openssh": "npm run build && node --import tsx --test test/openssh.e2e.ts",
     "test:workbuddy": "npm run build && node scripts/check-workbuddy.mjs",
     "verify:release": "npm run package && node scripts/verify-release.mjs",
     "install:workbuddy": "npm run build && node scripts/register.mjs install",
+    "panel:workbuddy": "node scripts/workbuddy.mjs panel",
     "prepare:marketplace": "node scripts/prepare-marketplace.mjs"
   },
   "dependencies": {

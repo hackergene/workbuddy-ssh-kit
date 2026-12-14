@@ -2,21 +2,21 @@
   "name": "ssh-kit",
   "name_zh": "ssh-kit",
   "name_en": "ssh-kit",
-  "description": "使用本机 OpenSSH 连接远程工作区，浏览和编辑文件，搜索代码并运行命令。",
-  "description_zh": "使用本机 OpenSSH 连接远程工作区，浏览和编辑文件，搜索代码并运行命令。",
-  "description_en": "Browse, edit and search remote workspaces and run commands over OpenSSH.",
+  "description": "在 WorkBuddy 分组中连接 SSH 项目，浏览与同步文本文件，远程编辑代码、运行测试和管理任务。",
+  "description_zh": "在 WorkBuddy 分组中连接 SSH 项目，浏览与同步文本文件，远程编辑代码、运行测试和管理任务。",
+  "description_en": "Connect WorkBuddy groups to SSH projects, sync text files, edit remote code and run tests and jobs.",
   "source": "ssh-kit",
   "type": "mcp",
-  "version": "1.0.1",
+  "version": "2.0.0-rc.2",
   "minWorkbuddyVersion": "5.12.4",
   "examples_zh": [
     "打开 ssh-kit 管理面板，从 SSH 配置添加一个只读工作区。",
-    "在远程工作区 api 搜索超时配置，列出文件和行号。",
+    "核对当前分组已绑定的 SSH 项目、根目录和权限。",
     "在远程工作区 dev 运行测试，汇总失败原因。"
   ],
   "examples_en": [
     "Open the ssh-kit panel and add a read-only workspace from my SSH config.",
-    "Find timeout settings in SSH workspace api and report paths and line numbers.",
+    "Verify the SSH project, root directory and permissions bound to this group.",
     "Run tests in SSH workspace dev and summarize any failures."
   ]
 }

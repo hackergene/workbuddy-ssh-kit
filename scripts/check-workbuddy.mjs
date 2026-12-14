@@ -1,6 +1,6 @@
 /**
  * Exercise the host shipped with the WorkBuddy desktop client. No chat, model
- * requests or credentials are required. All runtime state is temporary.
+ * credentials or external model provider required. All runtime state is temporary.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -125,6 +125,11 @@ try {
     throw new Error(
       'WorkBuddy did not confirm that the packaged MCP server connected and indexed its tools.',
     );
+  if (process.platform === 'darwin' && existsSync('/usr/bin/sandbox-exec')) {
+    const { tsImport } = await import('tsx/esm/api');
+    const { verifyProject } = await tsImport('../test/host.e2e.ts', import.meta.url);
+    await verifyProject(env);
+  } else console.log('Skipped the macOS-only offline project routing check.');
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

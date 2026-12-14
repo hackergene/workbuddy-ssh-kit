@@ -59,7 +59,7 @@ export const tools = {
   list_workspaces: {
     title: '列出远程工作区',
     description:
-      'List explicitly configured SSH workspaces, their opaque ids, roots and access levels. No network requests. Never infer the target from a different session.',
+      'List SSH workspaces, their opaque ids, roots and access levels without connecting. In a managed working copy require bound:true and the single matching id. Never infer the target from another session.',
     schema: z.strictObject({}),
   },
   list_files: {

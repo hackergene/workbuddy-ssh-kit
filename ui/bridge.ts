@@ -61,6 +61,14 @@ export function explain(error: unknown) {
   if (error instanceof ApiError) {
     const messages: Record<string, string> = {
       CONFLICT: t('conflict'),
+      INVALID_PROJECT: t('projectInvalid'),
+      CUSTOM_RULES: t('projectRules'),
+      PENDING_DRAFT: t('projectDirty'),
+      UNSAFE_COPY: t('copyUnsafe'),
+      STALE_COPY: t('copyStale'),
+      LOCAL_EXISTS: t('copyExists'),
+      WORKSPACE_MISMATCH: t('copyMismatch'),
+      UNBOUND: t('copyUnbound'),
       HOST_KEY: t('hostKey'),
       HOST_KEY_CHANGED: t('hostKeyChanged'),
       AUTH: t('authFailed'),
@@ -74,6 +82,7 @@ export function explain(error: unknown) {
       EEXIST: t('alreadyExists'),
       PERMISSION: t('permission'),
       BINARY: t('binary'),
+      FILE_TOO_LARGE: t('copyTooLarge'),
       ENCODING: t('encoding'),
       NOT_FOUND: t('updated'),
       ROOT_CHANGED: t('rootChanged'),

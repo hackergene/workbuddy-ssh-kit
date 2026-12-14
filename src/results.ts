@@ -56,8 +56,35 @@ const download = z.strictObject({
   bytes: size,
   sha256,
 });
+const snapshot = z.strictObject({
+  rows: z
+    .array(
+      z.union([
+        z.strictObject({ path: relative, missing: z.literal(true) }),
+        z.strictObject({
+          path: relative,
+          sha256,
+          stamp: z
+            .string()
+            .max(160)
+            .regex(/^[0-9-]+$/),
+        }),
+        download.extend({
+          stamp: z
+            .string()
+            .max(160)
+            .regex(/^[0-9-]+$/),
+        }),
+      ]),
+    )
+    .max(200),
+  skipped: z.int().nonnegative(),
+  truncated: z.boolean(),
+});
+export type Snapshot = z.infer<typeof snapshot>;
 const responses: Record<string, z.ZodType<Record<string, unknown>>> = {
   probe,
+  project_snapshot: snapshot,
   list_files: listing,
   read_file: page,
   search_files: search,

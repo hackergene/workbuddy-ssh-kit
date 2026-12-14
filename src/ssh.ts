@@ -1,12 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import {
+  spawn,
+  spawnSync,
+  type ChildProcess,
+  type ChildProcessWithoutNullStreams,
+} from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { z } from 'zod';
-import { KitError, isErrno } from './errors.js';
+import { KitError, RemoteError, isErrno } from './errors.js';
 import { Transcript, type Output } from './command.js';
-import { decodeResponse, type Probe } from './results.js';
+import { decodeResponse, type Probe, type Snapshot } from './results.js';
 import {
   fingerprint,
   parse,
@@ -140,6 +145,7 @@ export function connectionError(stderr: string) {
 export class SshTransport {
   private directory?: string;
   private readonly sessions = new Set<ChildProcessWithoutNullStreams>();
+  private readonly terminals = new Set<ChildProcess>();
   private readonly remote: string;
   private closed = false;
 
@@ -152,6 +158,10 @@ export class SshTransport {
     this.remote = 'exec python3 -I -S -B -u -c ' + shellQuote(helper);
   }
 
+  get configPath() {
+    return this.options.config ? resolve(this.options.config) : undefined;
+  }
+
   private runtime() {
     if (!this.directory) {
       // Unix domain sockets have a short path limit, especially on Darwin.
@@ -162,6 +172,11 @@ export class SshTransport {
     return this.directory;
   }
 
+  call(
+    target: Target,
+    request: Packet & { op: 'project_snapshot' },
+    options?: CallOptions,
+  ): Promise<Snapshot>;
   call(target: Target, request: Packet & { op: 'probe' }, options?: CallOptions): Promise<Probe>;
   call(
     target: Target,
@@ -293,7 +308,7 @@ export class SshTransport {
           try {
             const packet = response.parse(JSON.parse(line.slice(FRAME.length)));
             if (result) throw new Error('Unexpected extra response');
-            if ('error' in packet) return stop(new KitError(packet.error.code, packet.error.message));
+            if ('error' in packet) return stop(new RemoteError(packet.error.code, packet.error.message));
             if ('stream' in packet) {
               if (!isCommand) throw new Error('Unexpected stream');
               output.append(packet.stream, packet.text);
@@ -332,13 +347,14 @@ export class SshTransport {
     });
   }
 
-  terminal(workspace: Workspace) {
+  terminal(workspace: Workspace, automatic = false) {
+    if (this.closed) throw new KitError('CANCELLED', 'SSH transport has stopped.');
     const target = onlyTarget(workspace);
     const root = shellQuote(workspace.root);
     const command =
       'cd -P ' + root + ' && [ "$(pwd -P)" = ' + root + ' ] && exec "${SHELL:-/bin/sh}" -i';
-    return (
-      spawnSync(
+    return new Promise<number>((resolve, reject) => {
+      const child = spawn(
         this.options.binary ?? 'ssh',
         [
           ...baseArgs(this.options),
@@ -346,16 +362,24 @@ export class SshTransport {
           '-S',
           'none',
           '-oStrictHostKeyChecking=yes',
+          ...(automatic ? ['-oBatchMode=yes'] : []),
           ...destination(target),
           command,
         ],
         { stdio: 'inherit' },
-      ).status ?? 1
-    );
+      );
+      this.terminals.add(child);
+      child.once('error', () => reject(new KitError('RUNTIME', 'Cannot start OpenSSH.')));
+      child.once('close', (code) => {
+        this.terminals.delete(child);
+        resolve(code ?? 1);
+      });
+    });
   }
 
   close() {
     this.closed = true;
+    for (const child of this.terminals) child.kill('SIGTERM');
     for (const child of this.sessions) {
       child.stdin.end();
       child.kill('SIGTERM');

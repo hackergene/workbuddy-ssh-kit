@@ -105,6 +105,7 @@ export async function startPanel(service: WorkspaceService, html: string, idleMs
       res.end(JSON.stringify({ error: failure(error) }));
     }
   });
+  server.once('close', () => service.focusPanel());
   server.maxConnections = 24;
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

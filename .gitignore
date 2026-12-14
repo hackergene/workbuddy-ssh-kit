@@ -9,3 +9,20 @@ coverage/
 
 .ruff_cache/
 __pycache__/
+
+# Local SSH material, WorkBuddy profiles and managed working copies
+.ssh/
+.workbuddy-ai/
+.codebuddy/
+ssh-kit-projects/
+ssh-kit-records/
+workspaces.json
+known_hosts
+known_hosts.old
+id_rsa
+id_ecdsa
+id_ed25519
+*.pem
+*.key
+*.p12
+*.pfx

@@ -7,7 +7,17 @@ import { dirname, join, relative } from 'node:path';
 import { unzipSync } from 'fflate';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { digest, hostedServer, plugin, project, release, releases, version } from './artifacts.mjs';
+import {
+  collect,
+  digest,
+  hostedServer,
+  plugin,
+  project,
+  release,
+  releases,
+  sourceFiles,
+  version,
+} from './artifacts.mjs';
 
 const home = mkdtempSync(join(tmpdir(), 'ssh-kit-artifacts-'));
 const env = {
@@ -16,20 +26,33 @@ const env = {
   TMPDIR: home,
   NPM_CONFIG_CACHE: join(home, 'npm-cache'),
 };
+// Report the file name only. A failed check must not echo the matching secret in CI.
+function checkContent(path, content) {
+  const text = Buffer.from(content).toString();
+  assert(
+    !text.includes('[TO' + 'DO:') &&
+      !/-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/.test(text) &&
+      !/https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/#[a-f0-9]{64}/i.test(text) &&
+      !/\/(?:Users|home)\/[\w.-]+\/|\/var\/folders\/|\/private\/tmp\//.test(text) &&
+      !text.includes('node_modules/ssh2/' + 'test/') &&
+      !text.includes(process.cwd()),
+    'Unexpected artifact content in ' + path,
+  );
+}
 const unpack = (name, target) => {
   const files = unzipSync(readFileSync(join(release, name)));
+  if (name === releases[3]) {
+    const expected = sourceFiles();
+    assert.deepEqual(Object.keys(files).sort(), Object.keys(expected).sort());
+    for (const [path, input] of Object.entries(expected)) {
+      assert.equal(digest(files[path]), digest(readFileSync(input)), 'Source mismatch in ' + path);
+    }
+  }
   for (const [path, content] of Object.entries(files)) {
     assert(!path.startsWith('/') && !path.includes('..') && !path.includes('\\'));
     const file = join(target, path);
     assert.equal(relative(target, file), path);
-    const text = Buffer.from(content).toString();
-    assert(
-      !text.includes('[TO' + 'DO:') &&
-        !text.includes('BEGIN OPENSSH ' + 'PRIVATE KEY') &&
-        !text.includes('node_modules/ssh2/' + 'test/') &&
-        !text.includes(process.cwd()),
-      'Unexpected artifact content in ' + path,
-    );
+    checkContent(path, content);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content);
   }
@@ -63,6 +86,25 @@ try {
     'README.md',
     'CODE_OF_CONDUCT.md',
     'src/remote.py',
+    'docs/WORKING-COPY.md',
+    'src/copy.ts',
+    'src/working-files.ts',
+    'src/copy-path.ts',
+    'src/project.ts',
+    'src/integration.ts',
+    'src/project-settings.ts',
+    'src/live.ts',
+    'ui/project.tsx',
+    'test/live.test.ts',
+    'ui/copy.tsx',
+    'ui/pick.tsx',
+    'test/binding.test.ts',
+    'test/copy.test.ts',
+    'test/host.e2e.ts',
+    'test/openssh.e2e.ts',
+    'test/remote.e2e.ts',
+    'docs/images/project.png',
+    'docs/images/project-settings.png',
     'scripts/build.mjs',
     '.github/ISSUE_TEMPLATE/config.yml',
     '.github/workflows/ci.yml',
@@ -84,11 +126,11 @@ try {
   assert.equal(manifest.extensions['ai.workbuddy'].display.displayName.zh, plugin);
   const entry = json(join(root, 'mcp.json')).mcpServers[plugin];
   assert.equal(entry.command, 'node');
-  assert.deepEqual(entry.args, ['${CODEBUDDY_PLUGIN_ROOT}/dist/cli.cjs', 'serve']);
-  const args = entry.args.map((v) => v.replace('${CODEBUDDY_PLUGIN_ROOT}', root));
+  assert.deepEqual(entry.args, ['${PLUGIN_ROOT}/dist/cli.cjs', 'serve']);
+  const args = entry.args.map((v) => v.replace('${PLUGIN_ROOT}', () => root));
   await testServer(process.execPath, args, root, {
-    CODEBUDDY_PLUGIN_ROOT: root,
-    CODEBUDDY_PLUGIN_DATA: join(home, 'data'),
+    PLUGIN_ROOT: root,
+    PLUGIN_DATA: join(home, 'data'),
   });
 
   const connector = join(home, 'connector');
@@ -120,7 +162,9 @@ try {
     ],
     { cwd: home, env, stdio: 'pipe' },
   );
-  const cli = json(join(prefix, 'lib/node_modules', project, 'package.json'));
+  const cliRoot = join(prefix, 'lib/node_modules', project);
+  for (const [path, file] of Object.entries(collect(cliRoot))) checkContent(path, readFileSync(file));
+  const cli = json(join(cliRoot, 'package.json'));
   for (const key of ['repository', 'homepage', 'bugs']) {
     assert(pkg[key], 'Missing package metadata: ' + key);
     assert.deepEqual(cli[key], pkg[key]);

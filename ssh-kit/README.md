@@ -1,23 +1,28 @@
 # ssh-kit
 
-在 WorkBuddy 中管理 SSH 远程工作区。运行环境为 macOS 或 Linux、本机 Node.js 22.14+ 与 OpenSSH，远端需要有 Python 3.8+ 的 Linux 或 macOS。依赖已打包，无需在插件目录运行 npm install。
+本插件包含 WorkBuddy 的 Skill、本机 stdio MCP 服务和 MCP Apps 面板。无需在解压目录运行 npm install。需要 macOS 或 Linux、Node.js 22.14+、OpenSSH 和可信密钥。远端需要支持非交互式 `python3` 3.8+ 的 Linux 或 macOS。完整安装还需本机 Python 3 和 WorkBuddy 的插件创建工具。
 
-## 安装
+## 安装后如何打开
 
-校验并解压插件后，在此目录运行 `node workbuddy.mjs install`。需要本机 Python 3 和 WorkBuddy AI 附带的插件创建工具。默认使用 macOS 桌面版的 CLI，其他路径用 `WORKBUDDY_CLI_PATH` 指定。只注册到本地市场时用 `node workbuddy.mjs register`。若客户端没有相应工具，可用 `node dist/cli.cjs mcp-config` 输出自定义 MCP 配置并合并到 WorkBuddy 现有连接器列表。请保留插件目录和其他连接器条目。
+1. 核对包和校验值，在本目录执行 `node workbuddy.mjs install`。旧版升级用 `node workbuddy.mjs install --replace`。默认查找 macOS 桌面 CLI，其他路径用 `WORKBUDDY_CLI_PATH` 指定。也可以仅运行 `node workbuddy.mjs register`，或将 `node dist/cli.cjs mcp-config` 输出的 MCP 条目添加到自定义连接器。
+2. 重新启动 WorkBuddy。启用 ssh-kit 及其同名连接器。卡片显示 **Unbind** 时关闭弹窗即可。核对启动程序指向安装版本的 `dist/cli.cjs serve`。
+3. 在已有任务右侧 **Open terminal** 的本地终端中，进入本目录运行 `node workbuddy.mjs panel`。保持终端运行，点 **+ → Open browser**，在地址栏打开打印的完整临时地址。地址含密钥，切勿放入聊天。结束时按 Ctrl+C。另可让会话「打开 ssh-kit 本机管理面板」。
+4. 从 SSH 配置添加主机，独立核实首次连接的指纹。优先选择项目子目录。默认只读，可编辑允许写入，可执行允许该 SSH 用户权限内的任意命令，包括访问项目外的路径。
 
-## 开始使用
+## 分组、文件树与终端
 
-1. 在 WorkBuddy 安装并启用 ssh-kit 及其同名连接器。若客户端询问是否启动本地进程，请核对插件来源和入口 `dist/cli.cjs`。
-2. 输入「打开 ssh-kit 本机管理面板」。添加工作区，选择 SSH 别名或输入地址。首次连接时通过管理员提供的指纹核验主机。
-3. 选择远程目录和权限，然后输入「在远程工作区 api 搜索 timeout 配置并标注文件和行号」。将 api 换成你保存的名称。
+1. 在本机管理面板选择 **WorkBuddy 项目 → 设置远程项目**。选择「已选文件」「项目文件」或「手动」，开启「让会话使用远端工具」，再点「创建远程项目」。常见主目录建议用「已选文件」。也可进入远端子目录并将其另存为单独工作区。
+2. 复制项目路径，在 WorkBuddy 选 **New Task → Select Group → Select Local Folder**。Mac 可按 ⇧⌘G 粘贴。每个分组只关联一个项目目录。用 **View folder** 打开同步到本机的文本。
+3. 在新任务和继续的任务中，核对 `list_workspaces` 返回 `bound: true` 和唯一匹配的 ID。若无法使用工具，通过项目页或 `node workbuddy.mjs project-connector` 复制 `ssh-kit-project` 配置，添加到自定义连接器，从对应分组新建任务。
+4. 会话通过 MCP 直接操作远端。原生编辑器默认保存本地草稿，先查看改动再逐个提交。可选自动回写只处理已跟踪的稳定修改，不传播新文件和删除。遇到冲突时保留基线、本地稿和远端稿，合并后仍须单独提交。
+5. 交互式 SSH 需要可执行权限。在专用终端进入工作副本，执行「在分组终端进入远端」中的命令。可选的新终端自动进入还需要用户自行加载 macOS zsh 片段，默认关闭。插件不会改写 `~/.zshrc`。
 
-用现有密钥或 ssh-agent 登录，不需要填 API 密钥。默认只读。选择「可编辑」可写文件，选择「可执行」可运行拥有该远程账户权限的任意命令，请使用低权限专用账户。移除工作区仅删除本地连接记录。插件不改变 WorkBuddy 原生文件栏或本地终端。
-
-工作区配置在 WorkBuddy 提供的 CODEBUDDY_PLUGIN_DATA 或 PLUGIN_DATA 下。独立运行时请将 SSH_KIT_DATA_DIR 指向相同目录，否则使用 ~/.config/workbuddy-ssh-kit。远程文件、搜索结果和命令输出可能进入 WorkBuddy 会话。请先阅读随包 SECURITY.md。
+项目同步每轮最多传输 8 MiB，工作副本最多 200 个 UTF-8 文本文件，基线最多 64 MiB。检查在选中的本机面板、绑定的会话、专用项目终端或前台 `project watch` 运行时进行。移除或重新配置工作区会使旧 ID 失效。草稿、基线和冲突备份以明文保存在本机数据目录中的 `ssh-kit-projects/<id>` 和 `ssh-kit-records/<id>`。请阅读随包 SECURITY.md。
 
 ## English
 
-Run `node workbuddy.mjs install` from this folder to install the full plugin with the desktop CLI. For a custom MCP server, run `node dist/cli.cjs mcp-config` and merge its entry into your connector settings. Enable ssh-kit and its connector. Ask WorkBuddy to “Open the ssh-kit local panel”, select an OpenSSH alias, verify the host fingerprint and save a remote directory. Use an explicit workspace name in chat. Start read-only. Shell access grants all rights of the remote account. WorkBuddy's native file tree and terminal remain local.
+Run `node workbuddy.mjs install` in this directory. Restart WorkBuddy and enable the ssh-kit connector. Run `node workbuddy.mjs panel` and open the private URL via **Open browser**. Never share the URL. Choose a trusted SSH alias, independently verify its fingerprint and save a project root. Start read-only. Commands in shell mode have all privileges of that SSH account.
 
-The plugin bundles its dependencies and uses Node.js 22.14+ and OpenSSH on macOS or Linux. Remote Linux and macOS hosts need Python 3.8+ in their non-interactive PATH. No password or API key is collected. See SECURITY.md for data handling and limitations.
+Use **WorkBuddy project → Set up remote project** to choose file sync and route tasks to SSH. Copy the folder into **New Task → Select Group → Select Local Folder**. Verify a single matching ID and `bound: true` in `list_workspaces`. If needed, generate the dedicated connector with `node workbuddy.mjs project-connector`. The file tree holds local copies. Review and submit edits unless you enable automatic write-back. SSH terminal startup is optional. The installer never edits shell startup files.
+
+Requirements include Node.js 22.14+, OpenSSH and Python 3 for the installer. Remote Linux or macOS hosts need Python 3.8+. Review SECURITY.md for trust boundaries, permissions and retained local files.

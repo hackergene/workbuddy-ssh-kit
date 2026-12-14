@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   ArrowLeft,
   ArrowUp,
@@ -18,21 +18,28 @@ import type { Probe, Target, Workspace, Mode } from '../src/model.js';
 import { call, ApiError, explain } from './bridge.js';
 import { ErrorLine, join, Modal, parent, permissions } from './common.js';
 
-interface SetupProps {
+export interface SetupSource {
   current?: Workspace;
+  fromFolder?: Target & { root: string };
+}
+
+interface SetupProps extends SetupSource {
   close: () => void;
   done: (saved?: Workspace) => void;
 }
 
-export function Setup({ current, close, done }: SetupProps) {
-  const [host, setHost] = useState(current?.host ?? '');
-  const [user, setUser] = useState(current?.user ?? '');
-  const [port, setPort] = useState(current?.port?.toString() ?? '');
-  const [identity, setIdentity] = useState(current?.identity ?? '');
+export function Setup({ current, fromFolder, close, done }: SetupProps) {
+  // Reuse connection fields only. A child workspace needs its own ID,
+  // label, permissions and explicit user confirmation.
+  const source = current ?? fromFolder;
+  const [host, setHost] = useState(source?.host ?? '');
+  const [user, setUser] = useState(source?.user ?? '');
+  const [port, setPort] = useState(source?.port?.toString() ?? '');
+  const [identity, setIdentity] = useState(source?.identity ?? '');
   const [name, setName] = useState(current?.name ?? '');
   const [customName, setCustomName] = useState(!!current);
   const [mode, setMode] = useState<Mode>(current?.mode ?? 'read');
-  const [path, setPath] = useState(current?.root ?? '~');
+  const [path, setPath] = useState(source?.root ?? '~');
   const [advanced, setAdvanced] = useState(!!(user || port || identity));
   const [probe, setProbe] = useState<Probe>();
   const [pending, setPending] = useState('');
@@ -68,6 +75,9 @@ export function Setup({ current, close, done }: SetupProps) {
       setPending('');
     }
   }
+  useEffect(() => {
+    if (fromFolder) void browse(fromFolder.root);
+  }, []);
   async function loadAliases() {
     if (aliases) {
       setAliases(undefined);
@@ -131,6 +141,11 @@ export function Setup({ current, close, done }: SetupProps) {
         if (!busy) close();
       }}
     >
+      {current && !challenge && (
+        <div class="binding-warning" role="note">
+          {t('copyRotate', 'ssh-kit-projects/' + current.id)}
+        </div>
+      )}
       {deleting ? (
         <div class="form">
           <p>{t('removeQuestion', current?.name)}</p>
@@ -384,7 +399,13 @@ export function Setup({ current, close, done }: SetupProps) {
               {(Object.keys(permissions) as Mode[]).map((key) => {
                 const item = permissions[key];
                 return (
-                  <button key={key} aria-pressed={mode === key} onClick={() => setMode(key)}>
+                  <button
+                    key={key}
+                    type="button"
+                    class={'perm-' + key}
+                    aria-pressed={mode === key}
+                    onClick={() => setMode(key)}
+                  >
                     <strong>
                       <item.icon size={15} />
                       {item.label}
